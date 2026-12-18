@@ -2,6 +2,7 @@ import os
 import json
 import time
 import random
+import struct
 import textwrap
 import subprocess
 import asyncio
@@ -36,6 +37,36 @@ def send_telegram(message):
 
 def get_font(size, telugu=False):
     if telugu:
+        # 1. Try downloading stylish Baloo Tammudu 2 Bold Telugu font
+        font_file = "BalooTammudu2-Bold.ttf"
+        if not os.path.exists(font_file):
+            font_urls = [
+                "https://github.com/google/fonts/raw/main/ofl/balootammudu2/BalooTammudu2%5Bwght%5D.ttf",
+                "https://github.com/google/fonts/raw/main/ofl/ramabhadra/Ramabhadra-Regular.ttf"
+            ]
+            for url in font_urls:
+                try:
+                    res = requests.get(url, timeout=20)
+                    if res.status_code == 200 and len(res.content) > 10000:
+                        with open(font_file, "wb") as f:
+                            f.write(res.content)
+                        break
+                except Exception as e:
+                    print(f"Font download warning: {e}")
+
+        if os.path.exists(font_file):
+            try:
+                font = ImageFont.truetype(font_file, size)
+                # Set bold variation if variable font
+                try:
+                    font.set_variation_by_axes([700])
+                except Exception:
+                    pass
+                return font
+            except Exception as e:
+                print(f"Custom font load warning: {e}")
+
+        # 2. Fallback to system Telugu font
         try:
             out = subprocess.check_output(["fc-list", ":lang=te", "file"]).decode().splitlines()
             for line in out:
@@ -45,8 +76,85 @@ def get_font(size, telugu=False):
             if out:
                 return ImageFont.truetype(out[0].split(":")[0].strip(), size)
         except Exception as e:
-            print(f"Telugu font lookup warning: {e}")
+            print(f"System Telugu font lookup warning: {e}")
+
     return ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
+
+
+def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=35):
+    """Generates a unique, pleasant, copyright-free quiz background melody using FluidSynth."""
+    midi_path = "temp_tune.mid"
+    sf2_candidates = [
+        "/usr/share/sounds/sf2/FluidR3_GM.sf2",
+        "/usr/share/sounds/sf2/default-GM.sf2",
+        "/usr/share/soundfonts/FluidR3_GM.sf2"
+    ]
+    sf2_path = next((p for p in sf2_candidates if os.path.exists(p)), None)
+    if not sf2_path:
+        print("No SoundFont found, skipping background music generation.")
+        return None
+
+    # Different musical scales and instruments for variety on every reel
+    scales = [
+        [60, 62, 64, 67, 69, 72, 74, 76],  # C Major Pentatonic (Upbeat)
+        [62, 64, 66, 69, 71, 74, 76, 78],  # D Major Pentatonic (Bright)
+        [57, 60, 62, 64, 67, 69, 72, 74],  # A Minor Pentatonic (Thoughtful Quiz)
+        [65, 67, 69, 72, 74, 77, 79, 81],  # F Major Pentatonic (Warm)
+        [64, 67, 69, 71, 74, 76, 79, 81]   # E Minor Pentatonic (Suspenseful)
+    ]
+    instruments = [12, 11, 0, 4, 13, 108]  # Marimba, Vibraphone, Piano, Electric Piano, Xylophone, Kalimba
+    scale = random.choice(scales)
+    instrument = random.choice(instruments)
+    step_ticks = random.choice([240, 300, 360])  # Controls tempo
+
+    def var_len(val):
+        buf = [val & 0x7F]
+        while val >> 7:
+            val >>= 7
+            buf.append((val & 0x7F) | 0x80)
+        return bytes(reversed(buf))
+
+    events = bytearray()
+    # Program change (select instrument on channel 0)
+    events += b"\x00\xC0" + bytes([instrument])
+
+    # Generate rhythmic pattern (8-note motif repeated with slight variations)
+    motif = [random.choice(scale) for _ in range(8)]
+    total_notes = int((duration_sec * 480) / step_ticks) + 10
+
+    for i in range(total_notes):
+        if i % 8 == 0 and i > 0:
+            # Slightly vary one note in motif for natural feel
+            idx = random.randint(0, 7)
+            motif[idx] = random.choice(scale)
+
+        note = motif[i % 8]
+        vel = random.randint(52, 75) if i % 4 == 0 else random.randint(38, 55)
+        # Note ON
+        events += b"\x00\x90" + bytes([note, vel])
+        # Note OFF after step_ticks
+        events += var_len(step_ticks - 20) + b"\x80" + bytes([note, 0])
+        events += b"\x14"
+
+    events += b"\x00\xFF\x2F\x00"  # End of track
+
+    header = b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480)
+    track = b"MTrk" + struct.pack(">I", len(events)) + bytes(events)
+
+    with open(midi_path, "wb") as f:
+        f.write(header + track)
+
+    try:
+        subprocess.run(
+            ["fluidsynth", "-ni", sf2_path, midi_path, "-F", out_wav, "-r", "44100"],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL
+        )
+        return out_wav
+    except Exception as e:
+        print(f"FluidSynth music generation warning: {e}")
+        return None
 
 
 def get_ai_metadata(question, opts):
@@ -134,23 +242,20 @@ def generate_gradient_fallback(output_path="bg.jpg"):
 
 def download_background_image(image_prompt, output_path="bg.jpg"):
     encoded_prompt = requests.utils.quote(image_prompt)
-    urls = [
-        f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
-    ]
+    url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
 
-    for url in urls:
-        for attempt in range(2):
-            try:
-                bg_res = requests.get(url, timeout=30)
-                if bg_res.status_code == 200 and len(bg_res.content) > 5000:
-                    with open(output_path, "wb") as f:
-                        f.write(bg_res.content)
-                    Image.open(output_path).verify()
-                    return
-                print(f"Background URL returned {bg_res.status_code}, retrying...")
-            except Exception as e:
-                print(f"Background fetch warning: {e}")
-            time.sleep(2)
+    for _ in range(2):
+        try:
+            bg_res = requests.get(url, timeout=30)
+            if bg_res.status_code == 200 and len(bg_res.content) > 5000:
+                with open(output_path, "wb") as f:
+                    f.write(bg_res.content)
+                Image.open(output_path).verify()
+                return
+            print(f"Background URL returned {bg_res.status_code}, retrying...")
+        except Exception as e:
+            print(f"Background fetch warning: {e}")
+        time.sleep(2)
 
     print("Using dynamic gradient background fallback.")
     generate_gradient_fallback(output_path)
@@ -164,56 +269,56 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
     img = Image.alpha_composite(img, overlay)
     draw = ImageDraw.Draw(img)
 
-    title_font = get_font(72, telugu=False)
-    label_font = get_font(50, telugu=False)
-    q_font = get_font(46, telugu=True)
-    opt_font = get_font(42, telugu=True)
-    footer_font = get_font(44, telugu=False)
+    title_font = get_font(70, telugu=False)
+    label_font = get_font(48, telugu=False)
+    q_font = get_font(52, telugu=True)
+    opt_font = get_font(46, telugu=True)
+    footer_font = get_font(42, telugu=False)
 
-    # Top Header Banner
+    # Top Header Banner (Adjusted for Reels top safe-zone)
     draw.rounded_rectangle(
-        [(190, 180), (890, 310)],
+        [(180, 170), (860, 295)],
         radius=35,
         fill=(255, 204, 0, 255),
         outline=(255, 255, 255, 255),
         width=6
     )
-    draw.text((540, 245), "QUIZ TIME!", fill=(20, 20, 20, 255), font=title_font, anchor="mm")
+    draw.text((520, 232), "QUIZ TIME!", fill=(20, 20, 20, 255), font=title_font, anchor="mm")
 
-    # Question Box
-    wrapped_q = textwrap.fill(question, width=25)
+    # Question Box (Shifted slightly left so right-side Reels icons don't overlap)
+    wrapped_q = textwrap.fill(question, width=23)
     draw.rounded_rectangle(
-        [(80, 380), (1000, 760)],
+        [(65, 360), (935, 730)],
         radius=40,
-        fill=(255, 255, 255, 245),
+        fill=(255, 255, 255, 248),
         outline=(255, 100, 0, 255),
         width=8
     )
-    draw.multiline_text((540, 570), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=18)
+    draw.multiline_text((500, 545), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
 
-    # Options A, B, C, D
+    # Options A, B, C, D (Safe-zone aligned: x=75 to x=915 so Like/Comment icons stay clear)
     colors = [(220, 38, 38), (22, 163, 74), (147, 51, 234), (234, 88, 12)]
     labels = ["A", "B", "C", "D"]
-    y_start = 830
+    y_start = 795
 
     for i in range(4):
-        y1 = y_start + (i * 175)
-        y2 = y1 + 135
+        y1 = y_start + (i * 165)
+        y2 = y1 + 130
         draw.rounded_rectangle(
-            [(100, y1), (980, y2)],
+            [(75, y1), (915, y2)],
             radius=65,
-            fill=(255, 255, 255, 245),
+            fill=(255, 255, 255, 248),
             outline=colors[i],
             width=6
         )
-        draw.ellipse([(115, y1 + 12), (225, y2 - 12)], fill=colors[i])
-        draw.text((170, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-        opt_text = textwrap.shorten(str(opts[i]), width=28, placeholder="...")
-        draw.text((260, (y1 + y2) // 2), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
+        draw.ellipse([(90, y1 + 12), (196, y2 - 12)], fill=colors[i])
+        draw.text((143, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+        opt_text = textwrap.shorten(str(opts[i]), width=25, placeholder="...")
+        draw.text((225, (y1 + y2) // 2 + 4), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
 
-    # Footer CTA
-    draw.rounded_rectangle([(160, 1590), (920, 1710)], radius=35, fill=(250, 204, 21, 255))
-    draw.text((540, 1650), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
+    # Footer CTA (Moved higher to stay above bottom Reels caption/profile bar)
+    draw.rounded_rectangle([(120, 1500), (880, 1615)], radius=35, fill=(250, 204, 21, 255))
+    draw.text((500, 1557), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
 
     img.convert("RGB").save(output_path)
 
@@ -223,12 +328,12 @@ async def generate_voice(text, out_audio="voice.mp3"):
     await communicate.save(out_audio)
 
 
-def create_video(image_path="quiz_card.png", audio_path="voice.mp3", video_path="final_reel.mp4"):
-    if os.path.exists("bg_music.mp3"):
+def create_video(image_path="quiz_card.png", audio_path="voice.mp3", bg_music_path=None, video_path="final_reel.mp4"):
+    if bg_music_path and os.path.exists(bg_music_path):
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", image_path,
-            "-i", audio_path, "-stream_loop", "-1", "-i", "bg_music.mp3",
-            "-filter_complex", "[1:a]volume=1.5[a1];[2:a]volume=0.2[a2];[a1][a2]amix=inputs=2:duration=first[a]",
+            "-i", audio_path, "-stream_loop", "-1", "-i", bg_music_path,
+            "-filter_complex", "[1:a]volume=1.6[a1];[2:a]volume=0.22[a2];[a1][a2]amix=inputs=2:duration=first[a]",
             "-map", "0:v", "-map", "[a]",
             "-c:v", "libx264", "-profile:v", "high", "-level", "4.0",
             "-pix_fmt", "yuv420p", "-r", "30",
@@ -247,7 +352,6 @@ def create_video(image_path="quiz_card.png", audio_path="voice.mp3", video_path=
 
 
 def upload_to_github_release(video_path="final_reel.mp4"):
-    # Uses GitHub Releases (Requires repository to be Public for Meta servers to download)
     headers = {"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github.v3+json"}
     tag_name = f"temp-reel-{int(time.time())}"
     rel_url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases"
@@ -270,8 +374,7 @@ def upload_to_github_release(video_path="final_reel.mp4"):
         raise Exception(f"GitHub Release asset upload failed: {asset_res}")
 
     download_url = asset_res["browser_download_url"]
-    print(f"Uploaded video to GitHub Release: {download_url}")
-    time.sleep(5)  # Give GitHub CDN 5 seconds to propagate
+    time.sleep(5)
     return download_url, release_id, tag_name
 
 
@@ -350,12 +453,12 @@ def main():
         meta = get_ai_metadata(question, opts)
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
-        # 2. Generate Dynamic Image
+        # 2. Generate Dynamic Image with Stylish Telugu Font & Safe-Zone Alignment
         create_quiz_image(question, opts, meta["image_prompt"])
 
-        # 3. Generate Telugu Voice & Video
+        # 3. Generate Telugu Voice (Without "Quiz Time!" intro) & Unique BG Music
         voice_text = (
-            f"క్విజ్ టైమ్! {question}. "
+            f"{question}. "
             f"ఆప్షన్ ఏ: {opts[0]}. "
             f"ఆప్షన్ బి: {opts[1]}. "
             f"ఆప్షన్ సి: {opts[2]}. "
@@ -363,7 +466,8 @@ def main():
             f"మీ సమాధానాన్ని కామెంట్ చేయండి!"
         )
         asyncio.run(generate_voice(voice_text))
-        create_video()
+        bg_music_path = generate_unique_bg_music()
+        create_video(bg_music_path=bg_music_path)
 
         # 4. Upload Video to Public GitHub Release & Post to Instagram
         video_url, release_id, tag_name = upload_to_github_release()
