@@ -61,13 +61,14 @@ def get_ai_metadata(question, opts):
     4. "hashtags": A string of 6 viral Telugu and English quiz hashtags related to the category (e.g., "#TeluguQuiz #QuizTime #GKTelugu ...").
     """
 
+    # 1. Try Groq API First
     if GROQ_API_KEY:
         try:
             res = requests.post(
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
                 json={
-                    "model": "llama-3.3-70b-versatile",
+                    "model": "llama-3.1-8b-instant",
                     "messages": [{"role": "user", "content": prompt}],
                     "response_format": {"type": "json_object"}
                 },
@@ -80,6 +81,7 @@ def get_ai_metadata(question, opts):
         except Exception as e:
             print(f"Groq failed, switching to OpenRouter: {e}")
 
+    # 2. Fallback to OpenRouter Free API
     res = requests.post(
         "https://openrouter.ai/api/v1/chat/completions",
         headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json"},
@@ -172,23 +174,45 @@ async def generate_voice(text, out_audio="voice.mp3"):
 
 
 def create_video(image_path="quiz_card.png", audio_path="voice.mp3", video_path="final_reel.mp4"):
+    # Instagram Reels require 44.1kHz stereo AAC audio and faststart flag
     if os.path.exists("bg_music.mp3"):
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", image_path,
             "-i", audio_path, "-stream_loop", "-1", "-i", "bg_music.mp3",
             "-filter_complex", "[1:a]volume=1.5[a1];[2:a]volume=0.2[a2];[a1][a2]amix=inputs=2:duration=first[a]",
-            "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-shortest",
-            "-pix_fmt", "yuv420p", "-r", "30", video_path
+            "-map", "0:v", "-map", "[a]",
+            "-c:v", "libx264", "-profile:v", "high", "-level", "4.0",
+            "-pix_fmt", "yuv420p", "-r", "30",
+            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+            "-movflags", "+faststart", "-shortest", video_path
         ]
     else:
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", image_path, "-i", audio_path,
-            "-c:v", "libx264", "-shortest", "-pix_fmt", "yuv420p", "-r", "30", video_path
+            "-c:v", "libx264", "-profile:v", "high", "-level", "4.0",
+            "-pix_fmt", "yuv420p", "-r", "30",
+            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+            "-movflags", "+faststart", "-shortest", video_path
         ]
     subprocess.run(cmd, check=True)
 
 
-def upload_to_github_release(video_path="final_reel.mp4"):
+def upload_video_for_instagram(video_path="final_reel.mp4"):
+    # Upload to Catbox.moe (Instant public direct MP4 link without private repo auth issues)
+    try:
+        with open(video_path, "rb") as f:
+            res = requests.post(
+                "https://catbox.moe/user/api.php",
+                data={"reqtype": "fileupload"},
+                files={"fileToUpload": (video_path, f, "video/mp4")},
+                timeout=60
+            )
+        if res.status_code == 200 and res.text.strip().startswith("https://"):
+            return res.text.strip(), None, None
+    except Exception as e:
+        print(f"Catbox upload failed, falling back to GitHub Release: {e}")
+
+    # Fallback: GitHub Releases (Requires repo to be Public for Instagram to download)
     headers = {"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github.v3+json"}
     tag_name = f"temp-reel-{int(time.time())}"
     rel_url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases"
@@ -214,6 +238,8 @@ def upload_to_github_release(video_path="final_reel.mp4"):
 
 
 def delete_github_release(release_id, tag_name):
+    if not release_id or not tag_name:
+        return
     headers = {"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github.v3+json"}
     requests.delete(f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases/{release_id}", headers=headers)
     requests.delete(f"https://api.github.com/repos/{GITHUB_REPOSITORY}/git/refs/tags/{tag_name}", headers=headers)
@@ -242,7 +268,7 @@ def post_to_instagram(video_url, caption):
         time.sleep(10)
         status_res = requests.get(
             f"https://graph.facebook.com/v21.0/{creation_id}",
-            params={"fields": "status_code", "access_token": IG_ACCESS_TOKEN}
+            params={"fields": "status_code,status", "access_token": IG_ACCESS_TOKEN}
         ).json()
         status = status_res.get("status_code")
         if status == "FINISHED":
@@ -301,8 +327,8 @@ def main():
         asyncio.run(generate_voice(voice_text))
         create_video()
 
-        # 4. Upload to Temporary GitHub Release & Post to Instagram
-        video_url, release_id, tag_name = upload_to_github_release()
+        # 4. Upload Video & Post to Instagram
+        video_url, release_id, tag_name = upload_video_for_instagram()
         try:
             post_to_instagram(video_url, full_caption)
         finally:
