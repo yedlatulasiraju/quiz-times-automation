@@ -1,6 +1,7 @@
 import os
 import json
 import time
+import random
 import textwrap
 import subprocess
 import asyncio
@@ -61,14 +62,14 @@ def get_ai_metadata(question, opts):
     4. "hashtags": A string of 6 viral Telugu and English quiz hashtags related to the category (e.g., "#TeluguQuiz #QuizTime #GKTelugu ...").
     """
 
-    # 1. Try Groq API First
+    # 1. Try Groq API First (Using active openai/gpt-oss-120b model)
     if GROQ_API_KEY:
         try:
             res = requests.post(
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
                 json={
-                    "model": "llama-3.1-8b-instant",
+                    "model": "openai/gpt-oss-120b",
                     "messages": [{"role": "user", "content": prompt}],
                     "response_format": {"type": "json_object"}
                 },
@@ -99,18 +100,71 @@ def get_ai_metadata(question, opts):
     return json.loads(content)
 
 
-def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png"):
-    encoded_prompt = requests.utils.quote(image_prompt)
-    bg_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
-    bg_res = requests.get(bg_url, timeout=60)
-    if bg_res.status_code != 200:
-        raise Exception(f"Pollinations image generation failed: HTTP {bg_res.status_code}")
+def generate_gradient_fallback(output_path="bg.jpg"):
+    # Dynamic colorful gradient background with decorative circles if AI image server is busy
+    palettes = [
+        ((30, 58, 138), (124, 58, 237)),    # Royal Blue to Purple
+        ((15, 118, 110), (3, 105, 161)),    # Teal to Ocean Blue
+        ((153, 27, 27), (180, 83, 9)),      # Crimson to Amber
+        ((67, 56, 202), (190, 24, 93)),     # Indigo to Magenta
+        ((6, 95, 70), (21, 128, 61)),       # Emerald Forest
+        ((88, 28, 135), (30, 27, 75))       # Deep Galaxy Purple
+    ]
+    c1, c2 = random.choice(palettes)
+    img = Image.new("RGB", (1080, 1920))
+    draw = ImageDraw.Draw(img)
 
-    with open("bg.jpg", "wb") as f:
-        f.write(bg_res.content)
+    for y in range(1920):
+        ratio = y / 1920
+        r = int(c1[0] * (1 - ratio) + c2[0] * ratio)
+        g = int(c1[1] * (1 - ratio) + c2[1] * ratio)
+        b = int(c1[2] * (1 - ratio) + c2[2] * ratio)
+        draw.line([(0, y), (1080, y)], fill=(r, g, b))
+
+    # Add subtle decorative geometric shapes
+    overlay = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+    for _ in range(12):
+        rx = random.randint(-100, 1080)
+        ry = random.randint(-100, 1920)
+        radius = random.randint(80, 260)
+        odraw.ellipse([(rx - radius, ry - radius), (rx + radius, ry + radius)], fill=(255, 255, 255, 22))
+
+    img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
+    img.save(output_path)
+
+
+def download_background_image(image_prompt, output_path="bg.jpg"):
+    encoded_prompt = requests.utils.quote(image_prompt)
+    urls = [
+        f"https://gen.pollinations.ai/image/{encoded_prompt}?width=1080&height=1920&model=flux",
+        f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
+    ]
+
+    for url in urls:
+        for attempt in range(2):
+            try:
+                bg_res = requests.get(url, timeout=35)
+                if bg_res.status_code == 200 and len(bg_res.content) > 5000:
+                    with open(output_path, "wb") as f:
+                        f.write(bg_res.content)
+                    # Verify valid image
+                    Image.open(output_path).verify()
+                    return
+                print(f"Background URL returned {bg_res.status_code}, retrying...")
+            except Exception as e:
+                print(f"Background fetch warning: {e}")
+            time.sleep(3)
+
+    print("Pollinations servers busy (503). Using dynamic gradient background fallback.")
+    generate_gradient_fallback(output_path)
+
+
+def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png"):
+    download_background_image(image_prompt, "bg.jpg")
 
     img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920))
-    overlay = Image.new("RGBA", img.size, (0, 0, 0, 115))
+    overlay = Image.new("RGBA", img.size, (0, 0, 0, 105))
     img = Image.alpha_composite(img, overlay)
     draw = ImageDraw.Draw(img)
 
@@ -174,7 +228,6 @@ async def generate_voice(text, out_audio="voice.mp3"):
 
 
 def create_video(image_path="quiz_card.png", audio_path="voice.mp3", video_path="final_reel.mp4"):
-    # Instagram Reels require 44.1kHz stereo AAC audio and faststart flag
     if os.path.exists("bg_music.mp3"):
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", image_path,
@@ -198,7 +251,7 @@ def create_video(image_path="quiz_card.png", audio_path="voice.mp3", video_path=
 
 
 def upload_video_for_instagram(video_path="final_reel.mp4"):
-    # Upload to Catbox.moe (Instant public direct MP4 link without private repo auth issues)
+    # Primary: Catbox.moe (Works for both Private and Public repos)
     try:
         with open(video_path, "rb") as f:
             res = requests.post(
@@ -212,7 +265,7 @@ def upload_video_for_instagram(video_path="final_reel.mp4"):
     except Exception as e:
         print(f"Catbox upload failed, falling back to GitHub Release: {e}")
 
-    # Fallback: GitHub Releases (Requires repo to be Public for Instagram to download)
+    # Fallback: GitHub Releases
     headers = {"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github.v3+json"}
     tag_name = f"temp-reel-{int(time.time())}"
     rel_url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases"
