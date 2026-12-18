@@ -284,7 +284,7 @@ def main():
 
         # 1. Get AI Category, Image Prompt, Caption & Hashtags
         meta = get_ai_metadata(question, opts)
-        full_caption = f"{meta['caption']}\n\n.\n.\n{meta['hashtags']}"
+        full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
         # 2. Generate Dynamic Image
         create_quiz_image(question, opts, meta["image_prompt"])
@@ -315,9 +315,8 @@ def main():
 
         remaining = total_rows - new_idx
         msg = (
-            f"✅ Quiz Times పోస్ట్ విజయవంతంగా పబ్లిష్ అయింది!\n"
-            f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}
-"
+            "✅ Quiz Times పోస్ట్ విజయవంతంగా పబ్లిష్ అయింది!\n"
+            f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
             f"🏷️ కేటగిరీ: {meta['category']}\n"
             f"📊 మిగిలి ఉన్న ప్రశ్నలు: {remaining}"
         )
@@ -328,7 +327,7 @@ def main():
         send_telegram(msg)
 
     except Exception as e:
-        send_telegram(f"❌ Quiz Times ఆటోమేషన్ ఎర్రర్:\n{str(e)}")
+        send_telegram("❌ Quiz Times ఆటోమేషన్ ఎర్రర్:\n" + str(e))
         raise e
 
 
