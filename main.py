@@ -37,75 +37,81 @@ def send_telegram(message):
 
 def get_font(size, telugu=False):
     if telugu:
-        # 1. Try downloading stylish Baloo Tammudu 2 Bold Telugu font
-        font_file = "BalooTammudu2-Bold.ttf"
-        if not os.path.exists(font_file):
-            font_urls = [
-                "https://github.com/google/fonts/raw/main/ofl/balootammudu2/BalooTammudu2%5Bwght%5D.ttf",
-                "https://github.com/google/fonts/raw/main/ofl/ramabhadra/Ramabhadra-Regular.ttf"
-            ]
-            for url in font_urls:
-                try:
+        # Different stylish Telugu fonts from Google Fonts repository
+        telugu_fonts = [
+            ("BalooTammudu2.ttf", "https://github.com/google/fonts/raw/main/ofl/balootammudu2/BalooTammudu2%5Bwght%5D.ttf", 700),
+            ("Ramabhadra.ttf", "https://github.com/google/fonts/raw/main/ofl/ramabhadra/Ramabhadra-Regular.ttf", None),
+            ("NTR.ttf", "https://github.com/google/fonts/raw/main/ofl/ntr/NTR-Regular.ttf", None),
+            ("Mallanna.ttf", "https://github.com/google/fonts/raw/main/ofl/mallanna/Mallanna-Regular.ttf", None),
+            ("Mandali.ttf", "https://github.com/google/fonts/raw/main/ofl/mandali/Mandali-Regular.ttf", None),
+            ("NotoSansTelugu.ttf", "https://github.com/google/fonts/raw/main/ofl/notosanstelugu/NotoSansTelugu%5Bwdth%2Cwght%5D.ttf", 700)
+        ]
+        random.shuffle(telugu_fonts)
+
+        for fname, url, weight in telugu_fonts:
+            try:
+                if not os.path.exists(fname):
                     res = requests.get(url, timeout=20)
                     if res.status_code == 200 and len(res.content) > 10000:
-                        with open(font_file, "wb") as f:
+                        with open(fname, "wb") as f:
                             f.write(res.content)
-                        break
-                except Exception as e:
-                    print(f"Font download warning: {e}")
-
-        if os.path.exists(font_file):
-            try:
-                font = ImageFont.truetype(font_file, size)
-                # Set bold variation if variable font
-                try:
-                    font.set_variation_by_axes([700])
-                except Exception:
-                    pass
-                return font
+                if os.path.exists(fname):
+                    font = ImageFont.truetype(fname, size)
+                    if weight:
+                        try:
+                            font.set_variation_by_axes([weight])
+                        except Exception:
+                            pass
+                    print(f"Selected Telugu Font: {fname}")
+                    return font
             except Exception as e:
-                print(f"Custom font load warning: {e}")
+                print(f"Font {fname} warning: {e}")
 
-        # 2. Fallback to system Telugu font
+        # Fallback to system Telugu font
         try:
             out = subprocess.check_output(["fc-list", ":lang=te", "file"]).decode().splitlines()
-            for line in out:
-                path = line.split(":")[0].strip()
-                if "Bold" in path and path.endswith((".ttf", ".otf")):
-                    return ImageFont.truetype(path, size)
             if out:
-                return ImageFont.truetype(out[0].split(":")[0].strip(), size)
+                chosen = random.choice(out).split(":")[0].strip()
+                return ImageFont.truetype(chosen, size)
         except Exception as e:
             print(f"System Telugu font lookup warning: {e}")
 
     return ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
 
 
-def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=35):
-    """Generates a unique, pleasant, copyright-free quiz background melody using FluidSynth."""
+def find_soundfont():
+    # Automatically search system for any installed .sf2 soundfont
+    search_dirs = ["/usr/share/sounds", "/usr/share/soundfonts", "/usr/local/share"]
+    for sdir in search_dirs:
+        if os.path.exists(sdir):
+            for root, _, files in os.walk(sdir):
+                for f in files:
+                    if f.endswith(".sf2"):
+                        return os.path.join(root, f)
+    return None
+
+
+def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=45):
+    """Generates a unique, audible, pleasant quiz background melody using FluidSynth."""
     midi_path = "temp_tune.mid"
-    sf2_candidates = [
-        "/usr/share/sounds/sf2/FluidR3_GM.sf2",
-        "/usr/share/sounds/sf2/default-GM.sf2",
-        "/usr/share/soundfonts/FluidR3_GM.sf2"
-    ]
-    sf2_path = next((p for p in sf2_candidates if os.path.exists(p)), None)
+    sf2_path = find_soundfont()
     if not sf2_path:
-        print("No SoundFont found, skipping background music generation.")
+        print("WARNING: No .sf2 SoundFont found on system!")
         return None
 
-    # Different musical scales and instruments for variety on every reel
+    print(f"Using SoundFont: {sf2_path}")
+
     scales = [
-        [60, 62, 64, 67, 69, 72, 74, 76],  # C Major Pentatonic (Upbeat)
-        [62, 64, 66, 69, 71, 74, 76, 78],  # D Major Pentatonic (Bright)
-        [57, 60, 62, 64, 67, 69, 72, 74],  # A Minor Pentatonic (Thoughtful Quiz)
-        [65, 67, 69, 72, 74, 77, 79, 81],  # F Major Pentatonic (Warm)
-        [64, 67, 69, 71, 74, 76, 79, 81]   # E Minor Pentatonic (Suspenseful)
+        [60, 62, 64, 67, 69, 72, 74, 76],  # C Major Pentatonic
+        [62, 64, 66, 69, 71, 74, 76, 78],  # D Major Pentatonic
+        [57, 60, 62, 64, 67, 69, 72, 74],  # A Minor Pentatonic
+        [65, 67, 69, 72, 74, 77, 79, 81],  # F Major Pentatonic
+        [64, 67, 69, 71, 74, 76, 79, 81]   # E Minor Pentatonic
     ]
-    instruments = [12, 11, 0, 4, 13, 108]  # Marimba, Vibraphone, Piano, Electric Piano, Xylophone, Kalimba
+    instruments = [12, 11, 0, 4, 13, 108]  # Marimba, Vibraphone, Piano, E-Piano, Xylophone, Kalimba
     scale = random.choice(scales)
     instrument = random.choice(instruments)
-    step_ticks = random.choice([240, 300, 360])  # Controls tempo
+    step_ticks = random.choice([240, 300, 360])
 
     def var_len(val):
         buf = [val & 0x7F]
@@ -115,28 +121,23 @@ def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=35):
         return bytes(reversed(buf))
 
     events = bytearray()
-    # Program change (select instrument on channel 0)
     events += b"\x00\xC0" + bytes([instrument])
 
-    # Generate rhythmic pattern (8-note motif repeated with slight variations)
     motif = [random.choice(scale) for _ in range(8)]
-    total_notes = int((duration_sec * 480) / step_ticks) + 10
+    total_notes = int((duration_sec * 480) / step_ticks) + 15
 
     for i in range(total_notes):
         if i % 8 == 0 and i > 0:
-            # Slightly vary one note in motif for natural feel
-            idx = random.randint(0, 7)
-            motif[idx] = random.choice(scale)
+            motif[random.randint(0, 7)] = random.choice(scale)
 
         note = motif[i % 8]
-        vel = random.randint(52, 75) if i % 4 == 0 else random.randint(38, 55)
-        # Note ON
+        # High MIDI velocity (95-115) so background music is clearly audible
+        vel = random.randint(100, 115) if i % 4 == 0 else random.randint(85, 100)
         events += b"\x00\x90" + bytes([note, vel])
-        # Note OFF after step_ticks
         events += var_len(step_ticks - 20) + b"\x80" + bytes([note, 0])
         events += b"\x14"
 
-    events += b"\x00\xFF\x2F\x00"  # End of track
+    events += b"\x00\xFF\x2F\x00"
 
     header = b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480)
     track = b"MTrk" + struct.pack(">I", len(events)) + bytes(events)
@@ -145,16 +146,19 @@ def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=35):
         f.write(header + track)
 
     try:
+        # Boost gain (-g 1.5) in FluidSynth so audio level is strong
         subprocess.run(
-            ["fluidsynth", "-ni", sf2_path, midi_path, "-F", out_wav, "-r", "44100"],
+            ["fluidsynth", "-ni", "-g", "1.5", sf2_path, midi_path, "-F", out_wav, "-r", "44100"],
             check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL
         )
-        return out_wav
+        if os.path.exists(out_wav) and os.path.getsize(out_wav) > 10000:
+            print(f"Generated unique BG music: {out_wav} ({os.path.getsize(out_wav)} bytes)")
+            return out_wav
     except Exception as e:
-        print(f"FluidSynth music generation warning: {e}")
-        return None
+        print(f"FluidSynth music generation error: {e}")
+    return None
 
 
 def get_ai_metadata(question, opts):
@@ -170,7 +174,6 @@ def get_ai_metadata(question, opts):
     4. "hashtags": A string of 6 viral Telugu and English quiz hashtags related to the category (e.g., "#TeluguQuiz #QuizTime #GKTelugu ...").
     """
 
-    # 1. Try Groq API First
     if GROQ_API_KEY:
         try:
             res = requests.post(
@@ -190,7 +193,6 @@ def get_ai_metadata(question, opts):
         except Exception as e:
             print(f"Groq failed, switching to OpenRouter: {e}")
 
-    # 2. Fallback to OpenRouter Free API
     res = requests.post(
         "https://openrouter.ai/api/v1/chat/completions",
         headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json"},
@@ -271,54 +273,56 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
 
     title_font = get_font(70, telugu=False)
     label_font = get_font(48, telugu=False)
-    q_font = get_font(52, telugu=True)
-    opt_font = get_font(46, telugu=True)
+    q_font = get_font(54, telugu=True)
+    opt_font = get_font(48, telugu=True)
     footer_font = get_font(42, telugu=False)
 
-    # Top Header Banner (Adjusted for Reels top safe-zone)
+    # All elements are strictly horizontally centered around x=540 (1080 / 2 = 540)
+
+    # 1. Top Header Banner (Width 680 -> x: 200 to 880, center 540)
     draw.rounded_rectangle(
-        [(180, 170), (860, 295)],
+        [(200, 175), (880, 300)],
         radius=35,
         fill=(255, 204, 0, 255),
         outline=(255, 255, 255, 255),
         width=6
     )
-    draw.text((520, 232), "QUIZ TIME!", fill=(20, 20, 20, 255), font=title_font, anchor="mm")
+    draw.text((540, 237), "QUIZ TIME!", fill=(20, 20, 20, 255), font=title_font, anchor="mm")
 
-    # Question Box (Shifted slightly left so right-side Reels icons don't overlap)
+    # 2. Question Box (Width 860 -> x: 110 to 970, center 540)
     wrapped_q = textwrap.fill(question, width=23)
     draw.rounded_rectangle(
-        [(65, 360), (935, 730)],
+        [(110, 365), (970, 735)],
         radius=40,
         fill=(255, 255, 255, 248),
         outline=(255, 100, 0, 255),
         width=8
     )
-    draw.multiline_text((500, 545), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
+    draw.multiline_text((540, 550), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
 
-    # Options A, B, C, D (Safe-zone aligned: x=75 to x=915 so Like/Comment icons stay clear)
+    # 3. Options A, B, C, D (Centered: Width 820 -> x: 130 to 950, center 540)
     colors = [(220, 38, 38), (22, 163, 74), (147, 51, 234), (234, 88, 12)]
     labels = ["A", "B", "C", "D"]
-    y_start = 795
+    y_start = 800
 
     for i in range(4):
         y1 = y_start + (i * 165)
         y2 = y1 + 130
         draw.rounded_rectangle(
-            [(75, y1), (915, y2)],
+            [(130, y1), (950, y2)],
             radius=65,
             fill=(255, 255, 255, 248),
             outline=colors[i],
             width=6
         )
-        draw.ellipse([(90, y1 + 12), (196, y2 - 12)], fill=colors[i])
-        draw.text((143, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-        opt_text = textwrap.shorten(str(opts[i]), width=25, placeholder="...")
-        draw.text((225, (y1 + y2) // 2 + 4), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
+        draw.ellipse([(145, y1 + 12), (251, y2 - 12)], fill=colors[i])
+        draw.text((198, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+        opt_text = textwrap.shorten(str(opts[i]), width=24, placeholder="...")
+        draw.text((280, (y1 + y2) // 2 + 4), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
 
-    # Footer CTA (Moved higher to stay above bottom Reels caption/profile bar)
-    draw.rounded_rectangle([(120, 1500), (880, 1615)], radius=35, fill=(250, 204, 21, 255))
-    draw.text((500, 1557), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
+    # 4. Footer CTA (Centered: Width 740 -> x: 170 to 910, center 540)
+    draw.rounded_rectangle([(170, 1505), (910, 1620)], radius=35, fill=(250, 204, 21, 255))
+    draw.text((540, 1562), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
 
     img.convert("RGB").save(output_path)
 
@@ -330,10 +334,11 @@ async def generate_voice(text, out_audio="voice.mp3"):
 
 def create_video(image_path="quiz_card.png", audio_path="voice.mp3", bg_music_path=None, video_path="final_reel.mp4"):
     if bg_music_path and os.path.exists(bg_music_path):
+        # Mix voice (1.5x) and generated background music (0.35x) so music is clearly heard
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", image_path,
             "-i", audio_path, "-stream_loop", "-1", "-i", bg_music_path,
-            "-filter_complex", "[1:a]volume=1.6[a1];[2:a]volume=0.22[a2];[a1][a2]amix=inputs=2:duration=first[a]",
+            "-filter_complex", "[1:a]volume=1.5[a1];[2:a]volume=0.35[a2];[a1][a2]amix=inputs=2:duration=first:dropout_transition=2[a]",
             "-map", "0:v", "-map", "[a]",
             "-c:v", "libx264", "-profile:v", "high", "-level", "4.0",
             "-pix_fmt", "yuv420p", "-r", "30",
@@ -453,17 +458,18 @@ def main():
         meta = get_ai_metadata(question, opts)
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
-        # 2. Generate Dynamic Image with Stylish Telugu Font & Safe-Zone Alignment
+        # 2. Generate Dynamic Image with Random Stylish Telugu Font & Centered Layout
         create_quiz_image(question, opts, meta["image_prompt"])
 
-        # 3. Generate Telugu Voice (Without "Quiz Time!" intro) & Unique BG Music
+        # 3. Generate Telugu Voice with Follow & Share CTA + Unique Background Music
         voice_text = (
             f"{question}. "
             f"ఆప్షన్ ఏ: {opts[0]}. "
             f"ఆప్షన్ బి: {opts[1]}. "
             f"ఆప్షన్ సి: {opts[2]}. "
             f"ఆప్షన్ డి: {opts[3]}. "
-            f"మీ సమాధానాన్ని కామెంట్ చేయండి!"
+            f"మీ సమాధానాన్ని కామెంట్ చేయండి! "
+            f"మరిన్ని ఇలాంటి పోస్ట్‌ల కోసం మన పేజీని ఫాలో చేయండి మరియు మీ ఫ్రెండ్స్‌కి షేర్ చేయండి!"
         )
         asyncio.run(generate_voice(voice_text))
         bg_music_path = generate_unique_bg_music()
