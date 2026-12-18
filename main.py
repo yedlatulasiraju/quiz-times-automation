@@ -33,20 +33,34 @@ def send_telegram(message):
         print(f"Telegram Error: {e}")
 
 
+def get_font(size, telugu=False):
+    if telugu:
+        try:
+            out = subprocess.check_output(["fc-list", ":lang=te", "file"]).decode().splitlines()
+            for line in out:
+                path = line.split(":")[0].strip()
+                if "Bold" in path and path.endswith((".ttf", ".otf")):
+                    return ImageFont.truetype(path, size)
+            if out:
+                return ImageFont.truetype(out[0].split(":")[0].strip(), size)
+        except Exception as e:
+            print(f"Telugu font lookup warning: {e}")
+    return ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
+
+
 def get_ai_metadata(question, opts):
     prompt = f"""
-    Analyze this MCQ question:
+    Analyze this Telugu MCQ question:
     Question: {question}
     Options: A) {opts[0]}, B) {opts[1]}, C) {opts[2]}, D) {opts[3]}
 
     Return ONLY a valid JSON object with these exact 4 keys:
-    1. "category": The subject category (e.g., Science, Geography, History, Sports, GK).
-    2. "image_prompt": A vivid, colorful 3D cartoon style vertical background illustration prompt related to the question topic, NO text in image.
-    3. "caption": An engaging Instagram caption encouraging users to comment their answer, with emojis.
-    4. "hashtags": A string of 6 viral and category-specific hashtags (e.g., "#QuizTime #GeographyQuiz ...").
+    1. "category": The subject category in English (e.g., Science, Geography, History, Sports, GK).
+    2. "image_prompt": A vivid, colorful 3D cartoon style vertical background illustration prompt in English related to the question topic, NO text in image.
+    3. "caption": An engaging Instagram caption in Telugu encouraging users to comment their answer, with emojis.
+    4. "hashtags": A string of 6 viral Telugu and English quiz hashtags related to the category (e.g., "#TeluguQuiz #QuizTime #GKTelugu ...").
     """
 
-    # 1. Try Groq API First
     if GROQ_API_KEY:
         try:
             res = requests.post(
@@ -66,7 +80,6 @@ def get_ai_metadata(question, opts):
         except Exception as e:
             print(f"Groq failed, switching to OpenRouter: {e}")
 
-    # 2. Fallback to OpenRouter Free API
     res = requests.post(
         "https://openrouter.ai/api/v1/chat/completions",
         headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json"},
@@ -85,7 +98,6 @@ def get_ai_metadata(question, opts):
 
 
 def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png"):
-    # Download dynamic AI background from Pollinations.ai
     encoded_prompt = requests.utils.quote(image_prompt)
     bg_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
     bg_res = requests.get(bg_url, timeout=60)
@@ -96,16 +108,15 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
         f.write(bg_res.content)
 
     img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920))
-    overlay = Image.new("RGBA", img.size, (0, 0, 0, 110))
+    overlay = Image.new("RGBA", img.size, (0, 0, 0, 115))
     img = Image.alpha_composite(img, overlay)
     draw = ImageDraw.Draw(img)
 
-    # Load default system font on Ubuntu
-    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-    title_font = ImageFont.truetype(font_path, 75)
-    q_font = ImageFont.truetype(font_path, 52)
-    opt_font = ImageFont.truetype(font_path, 44)
-    footer_font = ImageFont.truetype(font_path, 48)
+    title_font = get_font(72, telugu=False)
+    label_font = get_font(50, telugu=False)
+    q_font = get_font(46, telugu=True)
+    opt_font = get_font(42, telugu=True)
+    footer_font = get_font(44, telugu=False)
 
     # Top Header Banner
     draw.rounded_rectangle(
@@ -118,7 +129,7 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
     draw.text((540, 245), "QUIZ TIME!", fill=(20, 20, 20, 255), font=title_font, anchor="mm")
 
     # Question Box
-    wrapped_q = textwrap.fill(question, width=28)
+    wrapped_q = textwrap.fill(question, width=25)
     draw.rounded_rectangle(
         [(80, 380), (1000, 760)],
         radius=40,
@@ -126,7 +137,7 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
         outline=(255, 100, 0, 255),
         width=8
     )
-    draw.multiline_text((540, 570), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=15)
+    draw.multiline_text((540, 570), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=18)
 
     # Options A, B, C, D
     colors = [(220, 38, 38), (22, 163, 74), (147, 51, 234), (234, 88, 12)]
@@ -136,7 +147,6 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
     for i in range(4):
         y1 = y_start + (i * 175)
         y2 = y1 + 135
-        # White pill box
         draw.rounded_rectangle(
             [(100, y1), (980, y2)],
             radius=65,
@@ -144,11 +154,9 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
             outline=colors[i],
             width=6
         )
-        # Colored circle badge
         draw.ellipse([(115, y1 + 12), (225, y2 - 12)], fill=colors[i])
-        draw.text((170, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=q_font, anchor="mm")
-        # Option text
-        opt_text = textwrap.shorten(str(opts[i]), width=26, placeholder="...")
+        draw.text((170, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+        opt_text = textwrap.shorten(str(opts[i]), width=28, placeholder="...")
         draw.text((260, (y1 + y2) // 2), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
 
     # Footer CTA
@@ -159,12 +167,11 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
 
 
 async def generate_voice(text, out_audio="voice.mp3"):
-    communicate = edge_tts.Communicate(text, "en-US-AriaNeural")
+    communicate = edge_tts.Communicate(text, "te-IN-ShrutiNeural")
     await communicate.save(out_audio)
 
 
 def create_video(image_path="quiz_card.png", audio_path="voice.mp3", video_path="final_reel.mp4"):
-    # Create MP4 video matching voice duration (minimum 10s, maximum 25s) using FFmpeg
     if os.path.exists("bg_music.mp3"):
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", image_path,
@@ -215,7 +222,6 @@ def delete_github_release(release_id, tag_name):
 def post_to_instagram(video_url, caption):
     base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
 
-    # Step 1: Create Media Container (Reels + Feed Grid)
     container_res = requests.post(
         f"{base_url}/media",
         data={
@@ -232,7 +238,6 @@ def post_to_instagram(video_url, caption):
 
     creation_id = container_res["id"]
 
-    # Step 2: Wait for Instagram video processing
     for _ in range(18):
         time.sleep(10)
         status_res = requests.get(
@@ -245,7 +250,6 @@ def post_to_instagram(video_url, caption):
         elif status == "ERROR":
             raise Exception(f"Instagram video processing error: {status_res}")
 
-    # Step 3: Publish Reel
     pub_res = requests.post(
         f"{base_url}/media_publish",
         data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN}
@@ -261,10 +265,10 @@ def main():
             state = json.load(f)
 
         df = pd.read_excel(EXCEL_FILE)
+        df.columns = df.columns.str.strip()
         total_rows = len(df)
         current_idx = state.get("last_row", 0)
 
-        # Alert if Excel questions are finished
         if current_idx >= total_rows:
             send_telegram("🛑 ఆటోమేషన్ ఆగిపోయింది: మీ Excel ఫైల్‌లోని అన్ని ప్రశ్నలు పూర్తయ్యాయి! దయచేసి కొత్త ప్రశ్నలు యాడ్ చేయండి.")
             return
@@ -272,10 +276,10 @@ def main():
         row = df.iloc[current_idx]
         question = str(row["Question"]).strip()
         opts = [
-            str(row["OptionA"]).strip(),
-            str(row["OptionB"]).strip(),
-            str(row["OptionC"]).strip(),
-            str(row["OptionD"]).strip()
+            str(row["A"]).strip(),
+            str(row["B"]).strip(),
+            str(row["C"]).strip(),
+            str(row["D"]).strip()
         ]
 
         # 1. Get AI Category, Image Prompt, Caption & Hashtags
@@ -285,14 +289,14 @@ def main():
         # 2. Generate Dynamic Image
         create_quiz_image(question, opts, meta["image_prompt"])
 
-        # 3. Generate Voice & Video
+        # 3. Generate Telugu Voice & Video
         voice_text = (
-            f"Quiz Time! {question}. "
-            f"Option A: {opts[0]}. "
-            f"Option B: {opts[1]}. "
-            f"Option C: {opts[2]}. "
-            f"Option D: {opts[3]}. "
-            f"Comment your answer below!"
+            f"క్విజ్ టైమ్! {question}. "
+            f"ఆప్షన్ ఏ: {opts[0]}. "
+            f"ఆప్షన్ బి: {opts[1]}. "
+            f"ఆప్షన్ సి: {opts[2]}. "
+            f"ఆప్షన్ డి: {opts[3]}. "
+            f"మీ సమాధానాన్ని కామెంట్ చేయండి!"
         )
         asyncio.run(generate_voice(voice_text))
         create_video()
@@ -312,7 +316,8 @@ def main():
         remaining = total_rows - new_idx
         msg = (
             f"✅ Quiz Times పోస్ట్ విజయవంతంగా పబ్లిష్ అయింది!\n"
-            f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
+            f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}
+"
             f"🏷️ కేటగిరీ: {meta['category']}\n"
             f"📊 మిగిలి ఉన్న ప్రశ్నలు: {remaining}"
         )
