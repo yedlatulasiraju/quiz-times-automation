@@ -62,7 +62,7 @@ def get_ai_metadata(question, opts):
     4. "hashtags": A string of 6 viral Telugu and English quiz hashtags related to the category (e.g., "#TeluguQuiz #QuizTime #GKTelugu ...").
     """
 
-    # 1. Try Groq API First (Using active openai/gpt-oss-120b model)
+    # 1. Try Groq API First
     if GROQ_API_KEY:
         try:
             res = requests.post(
@@ -101,7 +101,6 @@ def get_ai_metadata(question, opts):
 
 
 def generate_gradient_fallback(output_path="bg.jpg"):
-    # Dynamic colorful gradient background with decorative circles if AI image server is busy
     palettes = [
         ((30, 58, 138), (124, 58, 237)),    # Royal Blue to Purple
         ((15, 118, 110), (3, 105, 161)),    # Teal to Ocean Blue
@@ -121,14 +120,13 @@ def generate_gradient_fallback(output_path="bg.jpg"):
         b = int(c1[2] * (1 - ratio) + c2[2] * ratio)
         draw.line([(0, y), (1080, y)], fill=(r, g, b))
 
-    # Add subtle decorative geometric shapes
     overlay = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
     odraw = ImageDraw.Draw(overlay)
-    for _ in range(12):
+    for _ in range(14):
         rx = random.randint(-100, 1080)
         ry = random.randint(-100, 1920)
         radius = random.randint(80, 260)
-        odraw.ellipse([(rx - radius, ry - radius), (rx + radius, ry + radius)], fill=(255, 255, 255, 22))
+        odraw.ellipse([(rx - radius, ry - radius), (rx + radius, ry + radius)], fill=(255, 255, 255, 25))
 
     img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
     img.save(output_path)
@@ -137,26 +135,24 @@ def generate_gradient_fallback(output_path="bg.jpg"):
 def download_background_image(image_prompt, output_path="bg.jpg"):
     encoded_prompt = requests.utils.quote(image_prompt)
     urls = [
-        f"https://gen.pollinations.ai/image/{encoded_prompt}?width=1080&height=1920&model=flux",
         f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
     ]
 
     for url in urls:
         for attempt in range(2):
             try:
-                bg_res = requests.get(url, timeout=35)
+                bg_res = requests.get(url, timeout=30)
                 if bg_res.status_code == 200 and len(bg_res.content) > 5000:
                     with open(output_path, "wb") as f:
                         f.write(bg_res.content)
-                    # Verify valid image
                     Image.open(output_path).verify()
                     return
                 print(f"Background URL returned {bg_res.status_code}, retrying...")
             except Exception as e:
                 print(f"Background fetch warning: {e}")
-            time.sleep(3)
+            time.sleep(2)
 
-    print("Pollinations servers busy (503). Using dynamic gradient background fallback.")
+    print("Using dynamic gradient background fallback.")
     generate_gradient_fallback(output_path)
 
 
@@ -164,7 +160,7 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
     download_background_image(image_prompt, "bg.jpg")
 
     img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920))
-    overlay = Image.new("RGBA", img.size, (0, 0, 0, 105))
+    overlay = Image.new("RGBA", img.size, (0, 0, 0, 95))
     img = Image.alpha_composite(img, overlay)
     draw = ImageDraw.Draw(img)
 
@@ -250,22 +246,8 @@ def create_video(image_path="quiz_card.png", audio_path="voice.mp3", video_path=
     subprocess.run(cmd, check=True)
 
 
-def upload_video_for_instagram(video_path="final_reel.mp4"):
-    # Primary: Catbox.moe (Works for both Private and Public repos)
-    try:
-        with open(video_path, "rb") as f:
-            res = requests.post(
-                "https://catbox.moe/user/api.php",
-                data={"reqtype": "fileupload"},
-                files={"fileToUpload": (video_path, f, "video/mp4")},
-                timeout=60
-            )
-        if res.status_code == 200 and res.text.strip().startswith("https://"):
-            return res.text.strip(), None, None
-    except Exception as e:
-        print(f"Catbox upload failed, falling back to GitHub Release: {e}")
-
-    # Fallback: GitHub Releases
+def upload_to_github_release(video_path="final_reel.mp4"):
+    # Uses GitHub Releases (Requires repository to be Public for Meta servers to download)
     headers = {"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github.v3+json"}
     tag_name = f"temp-reel-{int(time.time())}"
     rel_url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases"
@@ -287,7 +269,10 @@ def upload_video_for_instagram(video_path="final_reel.mp4"):
     if "browser_download_url" not in asset_res:
         raise Exception(f"GitHub Release asset upload failed: {asset_res}")
 
-    return asset_res["browser_download_url"], release_id, tag_name
+    download_url = asset_res["browser_download_url"]
+    print(f"Uploaded video to GitHub Release: {download_url}")
+    time.sleep(5)  # Give GitHub CDN 5 seconds to propagate
+    return download_url, release_id, tag_name
 
 
 def delete_github_release(release_id, tag_name):
@@ -380,8 +365,8 @@ def main():
         asyncio.run(generate_voice(voice_text))
         create_video()
 
-        # 4. Upload Video & Post to Instagram
-        video_url, release_id, tag_name = upload_video_for_instagram()
+        # 4. Upload Video to Public GitHub Release & Post to Instagram
+        video_url, release_id, tag_name = upload_to_github_release()
         try:
             post_to_instagram(video_url, full_caption)
         finally:
