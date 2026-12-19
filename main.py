@@ -69,7 +69,6 @@ def get_font(size, telugu=False):
                             font.set_variation_by_axes([weight])
                         except Exception:
                             pass
-                    print(f"Using Telugu font: {font_file}")
                     return font
                 except Exception as e:
                     print(f"Font load warning ({font_file}): {e}")
@@ -100,19 +99,17 @@ def find_soundfont():
 
 
 def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=40):
-    """Generates a unique, audible, copyright-free quiz background melody using FluidSynth."""
     midi_path = "temp_tune.mid"
     sf2_path = find_soundfont()
     if not sf2_path:
-        print("No SoundFont (.sf2) file found on system.")
         return None
 
     scales = [
-        [60, 62, 64, 67, 69, 72, 74, 76],  # C Major Pentatonic
-        [62, 64, 66, 69, 71, 74, 76, 78],  # D Major Pentatonic
-        [57, 60, 62, 64, 67, 69, 72, 74],  # A Minor Pentatonic
-        [65, 67, 69, 72, 74, 77, 79, 81],  # F Major Pentatonic
-        [64, 67, 69, 71, 74, 76, 79, 81]   # E Minor Pentatonic
+        [60, 62, 64, 67, 69, 72, 74, 76],
+        [62, 64, 66, 69, 71, 74, 76, 78],
+        [57, 60, 62, 64, 67, 69, 72, 74],
+        [65, 67, 69, 72, 74, 77, 79, 81],
+        [64, 67, 69, 71, 74, 76, 79, 81]
     ]
     instruments = [12, 11, 0, 4, 13, 108]
     scale = random.choice(scales)
@@ -136,14 +133,12 @@ def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=40):
     for i in range(total_notes):
         if i % 8 == 0 and i > 0:
             motif[random.randint(0, 7)] = random.choice(scale)
-
         note = motif[i % 8]
         vel = 110 if i % 4 == 0 else 90
         events += b"\x00\x90" + bytes([note, vel])
         events += var_len(step_ticks) + b"\x80" + bytes([note, 0])
 
     events += b"\x00\xFF\x2F\x00"
-
     header = b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480)
     track = b"MTrk" + struct.pack(">I", len(events)) + bytes(events)
 
@@ -153,19 +148,26 @@ def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=40):
     try:
         subprocess.run(
             ["fluidsynth", "-ni", "-g", "1.5", sf2_path, midi_path, "-F", out_wav, "-r", "44100"],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
         if os.path.exists(out_wav) and os.path.getsize(out_wav) > 10000:
-            print(f"Generated unique background music ({out_wav}) using {sf2_path}")
             return out_wav
     except Exception as e:
-        print(f"FluidSynth music generation error: {e}")
+        print(f"FluidSynth error: {e}")
     return None
 
 
-def get_ai_metadata(question, opts):
+def get_ai_metadata(question, opts, layout_theme):
+    # Tailor image composition to the chosen layout so characters/subjects don't get covered by text boxes!
+    composition_hint = {
+        "split_character_right": "Place cute 3D Pixar-style Indian school kids thinking with hand on chin on the LEFT side of the vertical frame, leaving the right side slightly cleaner for text.",
+        "split_character_left": "Place a cute 3D cartoon professor or curious kids looking up with question marks on the RIGHT side of the vertical frame, leaving the left side slightly cleaner.",
+        "top_hero_scene": "Place a vibrant 3D animated illustration of the question subject in the TOP 35% of the vertical frame, with colorful soft bokeh below.",
+        "bottom_hero_scene": "Place a vibrant 3D animated illustration of the question subject in the BOTTOM 35% of the vertical frame, with bright sky/bokeh above.",
+        "neon_cyber_arena": "Futuristic 3D quiz game show studio background with glowing spotlights, floating 3D question marks, deep royal blue and gold colors, NO text.",
+        "storybook_3d_world": "Bright colorful Pixar-style 3D fantasy landscape with floating glowing lightbulbs and colorful question marks in the background, NO text."
+    }.get(layout_theme, "Vivid colorful 3D cartoon style vertical background illustration related to the topic, NO text in image.")
+
     prompt = f"""
     Analyze this Telugu MCQ question:
     Question: {question}
@@ -173,7 +175,7 @@ def get_ai_metadata(question, opts):
 
     Return ONLY a valid JSON object with these exact 4 keys:
     1. "category": The subject category in English (e.g., Science, Geography, History, Sports, GK).
-    2. "image_prompt": A vivid, colorful 3D cartoon style vertical background illustration prompt in English related to the question topic, NO text in image.
+    2. "image_prompt": "{composition_hint} Topic visual context based on the question. Strictly NO text, NO letters, NO words in the image."
     3. "caption": An engaging Instagram caption in Telugu encouraging users to comment their answer, with emojis.
     4. "hashtags": A string of 6 viral Telugu and English quiz hashtags related to the category (e.g., "#TeluguQuiz #QuizTime #GKTelugu ...").
     """
@@ -192,8 +194,6 @@ def get_ai_metadata(question, opts):
             )
             if res.status_code == 200:
                 return json.loads(res.json()["choices"][0]["message"]["content"])
-            else:
-                print(f"Groq HTTP {res.status_code}: {res.text}")
         except Exception as e:
             print(f"Groq failed, switching to OpenRouter: {e}")
 
@@ -209,25 +209,21 @@ def get_ai_metadata(question, opts):
     if res.status_code != 200:
         raise Exception(f"OpenRouter failed ({res.status_code}): {res.text}")
 
-    content = res.json()["choices"][0]["message"]["content"]
-    content = content.replace("```json", "").replace("```", "").strip()
+    content = res.json()["choices"][0]["message"]["content"].replace("```json", "").replace("```", "").strip()
     return json.loads(content)
 
 
 def generate_gradient_fallback(output_path="bg.jpg"):
-    """Tier 4 Fallback: Python-generated rich multi-color gradient + geometric art."""
     palettes = [
-        ((30, 58, 138), (124, 58, 237)),    # Royal Blue to Purple
-        ((15, 118, 110), (3, 105, 161)),    # Teal to Ocean Blue
-        ((153, 27, 27), (180, 83, 9)),      # Crimson to Amber
-        ((67, 56, 202), (190, 24, 93)),     # Indigo to Magenta
-        ((6, 95, 70), (21, 128, 61)),       # Emerald Forest
-        ((88, 28, 135), (30, 27, 75))       # Deep Galaxy Purple
+        ((30, 58, 138), (124, 58, 237)),
+        ((15, 118, 110), (3, 105, 161)),
+        ((153, 27, 27), (180, 83, 9)),
+        ((67, 56, 202), (190, 24, 93)),
+        ((88, 28, 135), (30, 27, 75))
     ]
     c1, c2 = random.choice(palettes)
     img = Image.new("RGB", (1080, 1920))
     draw = ImageDraw.Draw(img)
-
     for y in range(1920):
         ratio = y / 1920
         r = int(c1[0] * (1 - ratio) + c2[0] * ratio)
@@ -238,23 +234,12 @@ def generate_gradient_fallback(output_path="bg.jpg"):
     overlay = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
     odraw = ImageDraw.Draw(overlay)
     for _ in range(16):
-        rx = random.randint(-100, 1080)
-        ry = random.randint(-100, 1920)
-        radius = random.randint(80, 280)
+        rx, ry, radius = random.randint(-100, 1080), random.randint(-100, 1920), random.randint(80, 280)
         odraw.ellipse([(rx - radius, ry - radius), (rx + radius, ry + radius)], fill=(255, 255, 255, 28))
-
-    img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
-    img.save(output_path)
+    Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB").save(output_path)
 
 
 def download_background_image(image_prompt, output_path="bg.jpg"):
-    """4-Tier Image Generation Pipeline:
-    1. Pollinations.ai (No key)
-    2. Cloudflare Workers AI FLUX.1-schnell (Free daily 10,000 Neurons)
-    3. Hugging Face Inference API FLUX.1-schnell (Free monthly credits)
-    4. Python PIL Procedural Gradient Template (100% offline-proof fallback)
-    """
-    # Tier 1: Pollinations.ai
     encoded_prompt = requests.utils.quote(image_prompt)
     poll_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
     for _ in range(2):
@@ -264,14 +249,11 @@ def download_background_image(image_prompt, output_path="bg.jpg"):
                 with open(output_path, "wb") as f:
                     f.write(bg_res.content)
                 Image.open(output_path).verify()
-                print("Background generated via Tier 1: Pollinations.ai")
                 return
-            print(f"Pollinations returned HTTP {bg_res.status_code}")
-        except Exception as e:
-            print(f"Pollinations warning: {e}")
+        except Exception:
+            pass
         time.sleep(2)
 
-    # Tier 2: Cloudflare Workers AI (@cf/black-forest-labs/flux-1-schnell)
     if CF_ACCOUNT_ID and CF_API_TOKEN:
         try:
             cf_url = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell"
@@ -282,19 +264,15 @@ def download_background_image(image_prompt, output_path="bg.jpg"):
                 timeout=45
             )
             if cf_res.status_code == 200:
-                data = cf_res.json()
-                img_b64 = data.get("result", {}).get("image")
+                img_b64 = cf_res.json().get("result", {}).get("image")
                 if img_b64:
                     with open(output_path, "wb") as f:
                         f.write(base64.b64decode(img_b64))
                     Image.open(output_path).verify()
-                    print("Background generated via Tier 2: Cloudflare Workers AI")
                     return
-            print(f"Cloudflare AI returned HTTP {cf_res.status_code}: {cf_res.text[:200]}")
-        except Exception as e:
-            print(f"Cloudflare AI warning: {e}")
+        except Exception:
+            pass
 
-    # Tier 3: Hugging Face Inference API (black-forest-labs/FLUX.1-schnell)
     if HF_TOKEN:
         try:
             hf_url = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
@@ -308,76 +286,197 @@ def download_background_image(image_prompt, output_path="bg.jpg"):
                 with open(output_path, "wb") as f:
                     f.write(hf_res.content)
                 Image.open(output_path).verify()
-                print("Background generated via Tier 3: Hugging Face Inference API")
                 return
-            print(f"Hugging Face returned HTTP {hf_res.status_code}: {hf_res.text[:200]}")
-        except Exception as e:
-            print(f"Hugging Face warning: {e}")
+        except Exception:
+            pass
 
-    # Tier 4: Python PIL Dynamic Gradient Fallback
-    print("All AI image servers busy/unavailable. Generating Tier 4 Python template background.")
     generate_gradient_fallback(output_path)
 
 
-def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png"):
+def draw_dashed_rounded_rect(draw, box, radius, fill, outline, width=6, dash_len=22, gap_len=14):
+    """Draws a playful comic/storybook style dashed border box like Canva quiz templates."""
+    draw.rounded_rectangle(box, radius=radius, fill=fill)
+    x1, y1, x2, y2 = box[0][0], box[0][1], box[1][0], box[1][1]
+    # Top and bottom dashed lines
+    for x in range(x1 + radius, x2 - radius, dash_len + gap_len):
+        draw.line([(x, y1), (min(x + dash_len, x2 - radius), y1)], fill=outline, width=width)
+        draw.line([(x, y2), (min(x + dash_len, x2 - radius), y2)], fill=outline, width=width)
+    # Left and right dashed lines
+    for y in range(y1 + radius, y2 - radius, dash_len + gap_len):
+        draw.line([(x1, y), (x1, min(y + dash_len, y2 - radius))], fill=outline, width=width)
+        draw.line([(x2, y), (x2, min(y + dash_len, y2 - radius))], fill=outline, width=width)
+
+
+def draw_decorative_stickers(draw):
+    """Adds colorful floating '?', '!' and lightbulb doodles to make every card look custom-designed."""
+    sticker_font = get_font(random.randint(75, 105), telugu=False)
+    sticker_colors = [(255, 59, 92, 230), (56, 189, 248, 230), (250, 204, 21, 230), (192, 132, 252, 230)]
+    spots = [(115, 150), (960, 160), (95, 1630), (955, 1610)]
+    for sx, sy in spots:
+        if random.random() > 0.25:
+            sym = random.choice(["?", "!", "★"])
+            col = random.choice(sticker_colors)
+            draw.text((sx + 4, sy + 4), sym, fill=(0, 0, 0, 140), font=sticker_font, anchor="mm")
+            draw.text((sx, sy), sym, fill=col, font=sticker_font, anchor="mm")
+
+
+def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="quiz_card.png"):
     download_background_image(image_prompt, "bg.jpg")
 
     img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920))
-    overlay = Image.new("RGBA", img.size, (0, 0, 0, 95))
+    # Light subtle vignette so AI characters stay bright & visible!
+    overlay = Image.new("RGBA", img.size, (0, 0, 0, 55))
     img = Image.alpha_composite(img, overlay)
     draw = ImageDraw.Draw(img)
 
-    title_font = get_font(70, telugu=False)
-    label_font = get_font(48, telugu=False)
-    q_font = get_font(52, telugu=True)
-    opt_font = get_font(46, telugu=True)
-    footer_font = get_font(42, telugu=False)
-
-    # Top Header Banner (Perfectly Centered at x=540)
-    draw.rounded_rectangle(
-        [(200, 175), (880, 300)],
-        radius=35,
-        fill=(255, 204, 0, 255),
-        outline=(255, 255, 255, 255),
-        width=6
-    )
-    draw.text((540, 237), "QUIZ TIME!", fill=(20, 20, 20, 255), font=title_font, anchor="mm")
-
-    # Question Box (Perfectly Centered at x=540)
-    wrapped_q = textwrap.fill(question, width=23)
-    draw.rounded_rectangle(
-        [(105, 365), (975, 735)],
-        radius=40,
-        fill=(255, 255, 255, 248),
-        outline=(255, 100, 0, 255),
-        width=8
-    )
-    draw.multiline_text((540, 550), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
-
-    # Options A, B, C, D (4 distinct colors, strictly NO green color)
-    # Crimson Red, Royal Blue, Vibrant Purple, Deep Orange
-    colors = [(220, 38, 38), (37, 99, 235), (147, 51, 234), (234, 88, 12)]
+    # 4 Distinct Colors (Strictly NO Green)
+    color_palettes = [
+        [(225, 29, 72), (37, 99, 235), (147, 51, 234), (234, 88, 12)],     # Rose, Royal Blue, Purple, Orange
+        [(219, 39, 119), (2, 132, 199), (124, 58, 237), (217, 119, 6)],    # Magenta, Sky Blue, Violet, Amber
+        [(220, 38, 38), (29, 78, 216), (162, 28, 175), (194, 65, 12)]      # Crimson, Cobalt, Fuchsia, Rust
+    ]
+    colors = random.choice(color_palettes)
     labels = ["A", "B", "C", "D"]
-    y_start = 800
 
-    for i in range(4):
-        y1 = y_start + (i * 165)
-        y2 = y1 + 130
-        draw.rounded_rectangle(
-            [(120, y1), (960, y2)],
-            radius=65,
-            fill=(255, 255, 255, 248),
-            outline=colors[i],
-            width=6
-        )
-        draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
-        draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-        opt_text = textwrap.shorten(str(opts[i]), width=25, placeholder="...")
-        draw.text((270, (y1 + y2) // 2 + 4), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
+    title_font = get_font(66, telugu=False)
+    label_font = get_font(46, telugu=False)
+    footer_font = get_font(40, telugu=False)
 
-    # Footer CTA (Perfectly Centered: left=160, right=920 -> center=540)
-    draw.rounded_rectangle([(160, 1505), (920, 1620)], radius=35, fill=(250, 204, 21, 255))
-    draw.text((540, 1562), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
+    draw_decorative_stickers(draw)
+
+    if layout_theme == "split_character_right":
+        # Characters on Left (x: 0..420), Quiz Card on Right (x: 410..1010) — just like user's Canva reference!
+        q_font = get_font(42, telugu=True)
+        opt_font = get_font(36, telugu=True)
+
+        # Tilted/Wooden style Header on Top Right
+        draw.rounded_rectangle([(430, 175), (990, 295)], radius=30, fill=(250, 204, 21, 255), outline=(120, 53, 15, 255), width=7)
+        draw.text((710, 235), "QUIZ TIME!", fill=(30, 27, 75, 255), font=title_font, anchor="mm")
+
+        # Dashed White Question Box on Right
+        wrapped_q = textwrap.fill(question, width=18)
+        draw_dashed_rounded_rect(draw, [(420, 340), (1000, 740)], radius=35, fill=(255, 255, 255, 245), outline=(147, 51, 234, 255), width=6)
+        draw.multiline_text((710, 540), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
+
+        # Compact Pill Options on Right
+        y_start = 785
+        for i in range(4):
+            y1 = y_start + (i * 150)
+            y2 = y1 + 120
+            draw.rounded_rectangle([(420, y1), (1000, y2)], radius=60, fill=(255, 255, 255, 248), outline=colors[i], width=6)
+            draw.ellipse([(432, y1 + 10), (532, y2 - 10)], fill=colors[i])
+            draw.text((482, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            opt_text = textwrap.shorten(str(opts[i]), width=20, placeholder="...")
+            draw.text((552, (y1 + y2) // 2 + 4), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
+
+        # Bottom Left/Center CTA Banner
+        draw.rounded_rectangle([(130, 1490), (890, 1605)], radius=32, fill=(250, 204, 21, 255), outline=(220, 38, 38, 255), width=5)
+        draw.text((510, 1547), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
+
+    elif layout_theme == "split_character_left":
+        # Quiz Card on Left (x: 70..660), Characters on Right (x: 660..1080)
+        q_font = get_font(42, telugu=True)
+        opt_font = get_font(36, telugu=True)
+
+        draw.rounded_rectangle([(80, 175), (650, 295)], radius=30, fill=(255, 107, 0, 255), outline=(255, 255, 255, 255), width=6)
+        draw.text((365, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
+
+        wrapped_q = textwrap.fill(question, width=18)
+        draw_dashed_rounded_rect(draw, [(75, 340), (665, 740)], radius=35, fill=(255, 255, 255, 245), outline=(37, 99, 235, 255), width=6)
+        draw.multiline_text((370, 540), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
+
+        y_start = 785
+        for i in range(4):
+            y1 = y_start + (i * 150)
+            y2 = y1 + 120
+            draw.rounded_rectangle([(75, y1), (665, y2)], radius=60, fill=(255, 255, 255, 248), outline=colors[i], width=6)
+            draw.ellipse([(87, y1 + 10), (187, y2 - 10)], fill=colors[i])
+            draw.text((137, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            opt_text = textwrap.shorten(str(opts[i]), width=20, placeholder="...")
+            draw.text((207, (y1 + y2) // 2 + 4), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
+
+        draw.rounded_rectangle([(150, 1490), (910, 1605)], radius=32, fill=(250, 204, 21, 255), outline=(37, 99, 235, 255), width=5)
+        draw.text((530, 1547), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
+
+    elif layout_theme == "top_hero_scene":
+        # Top 38% shows the AI illustration clearly; Quiz starts at y=680
+        q_font = get_font(46, telugu=True)
+        opt_font = get_font(40, telugu=True)
+
+        draw.rounded_rectangle([(240, 155), (840, 255)], radius=30, fill=(250, 204, 21, 245), outline=(255, 255, 255, 255), width=5)
+        draw.text((540, 205), "QUIZ TIME!", fill=(20, 20, 20, 255), font=get_font(56, False), anchor="mm")
+
+        wrapped_q = textwrap.fill(question, width=25)
+        draw.rounded_rectangle([(100, 670), (980, 960)], radius=36, fill=(255, 255, 255, 248), outline=(234, 88, 12, 255), width=7)
+        draw.multiline_text((540, 815), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
+
+        # 2x2 Grid for Options so the top artwork stays unobstructed!
+        grid_coords = [
+            (95, 1005, 520, 1185),
+            (555, 1005, 980, 1185),
+            (95, 1220, 520, 1400),
+            (555, 1220, 980, 1400)
+        ]
+        for i in range(4):
+            x1, y1, x2, y2 = grid_coords[i]
+            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 248), outline=colors[i], width=6)
+            draw.ellipse([(x1 + 14, y1 + 42), (x1 + 102, y1 + 130)], fill=colors[i])
+            draw.text((x1 + 58, y1 + 86), labels[i], fill=(255, 255, 255), font=get_font(42, False), anchor="mm")
+            opt_text = textwrap.fill(str(opts[i]), width=14)
+            draw.multiline_text((x1 + 120, (y1 + y2) // 2 + 2), opt_text, fill=(20, 20, 20), font=get_font(35, True), anchor="lm", spacing=6)
+
+        draw.rounded_rectangle([(160, 1470), (920, 1580)], radius=32, fill=(250, 204, 21, 255))
+        draw.text((540, 1525), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
+
+    elif layout_theme == "neon_cyber_arena":
+        # Dark Glassmorphic Neon Card Style
+        q_font = get_font(50, telugu=True)
+        opt_font = get_font(44, telugu=True)
+
+        draw.rounded_rectangle([(200, 175), (880, 295)], radius=45, fill=(147, 51, 234, 255), outline=(250, 204, 21, 255), width=6)
+        draw.text((540, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
+
+        wrapped_q = textwrap.fill(question, width=23)
+        draw.rounded_rectangle([(105, 360), (975, 730)], radius=40, fill=(15, 23, 42, 235), outline=(56, 189, 248, 255), width=7)
+        draw.multiline_text((540, 545), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
+
+        y_start = 795
+        for i in range(4):
+            y1 = y_start + (i * 165)
+            y2 = y1 + 130
+            draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(30, 41, 59, 240), outline=colors[i], width=6)
+            draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
+            draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            opt_text = textwrap.shorten(str(opts[i]), width=25, placeholder="...")
+            draw.text((270, (y1 + y2) // 2 + 4), opt_text, fill=(255, 255, 255), font=opt_font, anchor="lm")
+
+        draw.rounded_rectangle([(160, 1505), (920, 1620)], radius=35, fill=(56, 189, 248, 255))
+        draw.text((540, 1562), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
+
+    else:
+        # Storybook Dashed White Card Style (Centered)
+        q_font = get_font(50, telugu=True)
+        opt_font = get_font(44, telugu=True)
+
+        draw.rounded_rectangle([(200, 175), (880, 295)], radius=35, fill=(225, 29, 72, 255), outline=(255, 255, 255, 255), width=6)
+        draw.text((540, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
+
+        wrapped_q = textwrap.fill(question, width=23)
+        draw_dashed_rounded_rect(draw, [(105, 360), (975, 730)], radius=40, fill=(255, 255, 255, 248), outline=(147, 51, 234, 255), width=7)
+        draw.multiline_text((540, 545), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
+
+        y_start = 795
+        for i in range(4):
+            y1 = y_start + (i * 165)
+            y2 = y1 + 130
+            draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(255, 255, 255, 248), outline=colors[i], width=6)
+            draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
+            draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            opt_text = textwrap.shorten(str(opts[i]), width=25, placeholder="...")
+            draw.text((270, (y1 + y2) // 2 + 4), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
+
+        draw.rounded_rectangle([(160, 1505), (920, 1620)], radius=35, fill=(250, 204, 21, 255), outline=(225, 29, 72, 255), width=5)
+        draw.text((540, 1562), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
     img.convert("RGB").save(output_path)
 
@@ -448,7 +547,6 @@ def delete_github_release(release_id, tag_name):
 def post_to_instagram(video_url, caption):
     base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
 
-    # Uploads as a Trial Reel (will not appear on main profile/reels grid until you manually share it)
     container_res = requests.post(
         f"{base_url}/media",
         data={
@@ -509,12 +607,22 @@ def main():
             str(row["D"]).strip()
         ]
 
-        # 1. Get AI Category, Image Prompt, Caption & Hashtags
-        meta = get_ai_metadata(question, opts)
+        # Pick a completely different layout design for each question
+        layouts = [
+            "split_character_right",
+            "split_character_left",
+            "top_hero_scene",
+            "neon_cyber_arena",
+            "storybook_3d_world"
+        ]
+        chosen_layout = layouts[current_idx % len(layouts)]
+
+        # 1. Get AI Category, Layout-Aware Image Prompt, Caption & Hashtags
+        meta = get_ai_metadata(question, opts, chosen_layout)
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
-        # 2. Generate Dynamic Image (4-Tier: Pollinations -> Cloudflare -> Hugging Face -> Python Gradient)
-        create_quiz_image(question, opts, meta["image_prompt"])
+        # 2. Generate Unique Multi-Layout Design Image
+        create_quiz_image(question, opts, meta["image_prompt"], chosen_layout)
 
         # 3. Generate Telugu Voice & Unique BG Music
         voice_text = (
@@ -530,7 +638,7 @@ def main():
         bg_music_path = generate_unique_bg_music()
         create_video(bg_music_path=bg_music_path)
 
-        # 4. Upload Video to Public GitHub Release & Post to Instagram as Trial Reel
+        # 4. Upload Video & Post to Instagram as Trial Reel
         video_url, release_id, tag_name = upload_to_github_release()
         try:
             post_to_instagram(video_url, full_caption)
@@ -546,6 +654,7 @@ def main():
         msg = (
             "✅ Quiz Times Trial Reel విజయవంతంగా అప్‌లోడ్ అయింది!\n"
             f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
+            f"🎨 డిజైన్ స్టైల్: {chosen_layout}\n"
             f"🏷️ కేటగిరీ: {meta['category']}\n"
             f"📊 మిగిలి ఉన్న ప్రశ్నలు: {remaining}"
         )
