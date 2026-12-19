@@ -13,6 +13,7 @@ import edge_tts
 from PIL import Image, ImageDraw, ImageFont
 
 # Environment Variables from GitHub Secrets
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID")
@@ -99,13 +100,11 @@ def find_soundfont():
 
 
 def generate_unique_bg_music(question_index, out_wav="bg_music.wav", duration_sec=40):
-    """Generates a distinctly different multi-track quiz melody + bass/chord groove for every single reel."""
     midi_path = "temp_tune.mid"
     sf2_path = find_soundfont()
     if not sf2_path:
-        return None
+        return None, "None"
 
-    # Seed with question_index + current timestamp so every reel gets a completely fresh composition
     rng = random.Random(f"{question_index}-{time.time()}")
 
     styles = [
@@ -113,8 +112,8 @@ def generate_unique_bg_music(question_index, out_wav="bg_music.wav", duration_se
             "name": "Upbeat Game Show",
             "scale": [60, 62, 64, 67, 69, 72, 74, 76],
             "bass_root": [48, 43, 45, 41],
-            "lead_inst": 12,   # Marimba
-            "pad_inst": 4,     # Electric Piano
+            "lead_inst": 12,
+            "pad_inst": 4,
             "tempo_us": 440000,
             "rhythm": [240, 240, 480, 240, 240, 480]
         },
@@ -122,17 +121,17 @@ def generate_unique_bg_music(question_index, out_wav="bg_music.wav", duration_se
             "name": "Suspense Countdown",
             "scale": [57, 60, 62, 64, 67, 69, 72, 74],
             "bass_root": [45, 41, 48, 43],
-            "lead_inst": 11,   # Vibraphone
-            "pad_inst": 48,    # String Ensemble
+            "lead_inst": 11,
+            "pad_inst": 48,
             "tempo_us": 520000,
             "rhythm": [480, 240, 240, 480, 480]
         },
         {
             "name": "Indian Classical Fusion",
-            "scale": [60, 61, 64, 65, 67, 68, 71, 72],  # Mayamalavagowla / Bhairav feel
+            "scale": [60, 61, 64, 65, 67, 68, 71, 72],
             "bass_root": [48, 48, 43, 48],
-            "lead_inst": 104,  # Sitar
-            "pad_inst": 108,   # Kalimba / Plucked
+            "lead_inst": 104,
+            "pad_inst": 108,
             "tempo_us": 500000,
             "rhythm": [240, 480, 240, 240, 240, 480]
         },
@@ -140,8 +139,8 @@ def generate_unique_bg_music(question_index, out_wav="bg_music.wav", duration_se
             "name": "Happy Acoustic Folk",
             "scale": [65, 67, 69, 72, 74, 77, 79, 81],
             "bass_root": [41, 48, 45, 46],
-            "lead_inst": 24,   # Acoustic Guitar
-            "pad_inst": 0,     # Acoustic Grand Piano
+            "lead_inst": 24,
+            "pad_inst": 0,
             "tempo_us": 460000,
             "rhythm": [240, 240, 240, 240, 480, 480]
         },
@@ -149,8 +148,8 @@ def generate_unique_bg_music(question_index, out_wav="bg_music.wav", duration_se
             "name": "Future Synth Quiz",
             "scale": [64, 67, 69, 71, 74, 76, 79, 81],
             "bass_root": [40, 45, 47, 43],
-            "lead_inst": 81,   # Sawtooth Synth Lead
-            "pad_inst": 88,    # New Age Synth Pad
+            "lead_inst": 81,
+            "pad_inst": 88,
             "tempo_us": 420000,
             "rhythm": [240, 240, 240, 480, 240, 480]
         },
@@ -158,8 +157,8 @@ def generate_unique_bg_music(question_index, out_wav="bg_music.wav", duration_se
             "name": "Playful Music Box",
             "scale": [62, 64, 66, 69, 71, 74, 76, 78],
             "bass_root": [50, 45, 47, 43],
-            "lead_inst": 10,   # Music Box
-            "pad_inst": 46,    # Orchestral Harp
+            "lead_inst": 10,
+            "pad_inst": 46,
             "tempo_us": 540000,
             "rhythm": [360, 120, 480, 360, 120, 480]
         }
@@ -177,7 +176,6 @@ def generate_unique_bg_music(question_index, out_wav="bg_music.wav", duration_se
             buf.append((val & 0x7F) | 0x80)
         return bytes(reversed(buf))
 
-    # Track 0: Lead Melody
     t0 = bytearray()
     t0 += b"\x00\xFF\x51\x03" + tempo_us.to_bytes(3, "big")
     t0 += b"\x00\xC0" + bytes([chosen_style["lead_inst"]])
@@ -199,7 +197,6 @@ def generate_unique_bg_music(question_index, out_wav="bg_music.wav", duration_se
         step_idx += 1
     t0 += b"\x00\xFF\x2F\x00"
 
-    # Track 1: Warm Bass & Chord Accompaniment
     t1 = bytearray()
     t1 += b"\x00\xC1" + bytes([chosen_style["pad_inst"]])
     bass_notes = chosen_style["bass_root"]
@@ -207,7 +204,7 @@ def generate_unique_bg_music(question_index, out_wav="bg_music.wav", duration_se
     b_idx = 0
     while b_elapsed < target_ticks:
         b_note = bass_notes[b_idx % len(bass_notes)]
-        b_dur = 960  # 2 beats per chord
+        b_dur = 960
         t1 += b"\x00\x91" + bytes([b_note, 72])
         t1 += b"\x00\x91" + bytes([b_note + 7, 62])
         t1 += var_len(b_dur) + b"\x81" + bytes([b_note, 0])
@@ -229,11 +226,19 @@ def generate_unique_bg_music(question_index, out_wav="bg_music.wav", duration_se
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
         if os.path.exists(out_wav) and os.path.getsize(out_wav) > 10000:
-            print(f"Generated unique BG music style: {chosen_style['name']}")
             return out_wav, chosen_style["name"]
     except Exception as e:
         print(f"FluidSynth error: {e}")
     return None, "None"
+
+
+def parse_clean_json(raw_text):
+    cleaned = raw_text.replace("```json", "").replace("```", "").strip()
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end != -1:
+        cleaned = cleaned[start:end + 1]
+    return json.loads(cleaned)
 
 
 def get_ai_metadata(question, opts, layout_theme, art_style):
@@ -253,6 +258,7 @@ def get_ai_metadata(question, opts, layout_theme, art_style):
     }.get(layout_theme, "Vivid colorful vertical background illustration related to the topic.")
 
     prompt = f"""
+    You are an expert Telugu Instagram content creator for a viral quiz page called "Quiz Times".
     Analyze this Telugu MCQ question:
     Question: {question}
     Options: A) {opts[0]}, B) {opts[1]}, C) {opts[2]}, D) {opts[3]}
@@ -260,10 +266,35 @@ def get_ai_metadata(question, opts, layout_theme, art_style):
     Return ONLY a valid JSON object with these exact 4 keys:
     1. "category": The subject category in English (e.g., Science, Geography, History, Sports, GK).
     2. "image_prompt": "Art Style: {art_style}. Composition: {composition_hint} Subject: Visual elements inspired by the question topic. Strictly NO text, NO letters, NO numbers, NO words in the image."
-    3. "caption": An engaging Instagram caption in Telugu encouraging users to comment their answer, with emojis.
-    4. "hashtags": A string of 6 viral Telugu and English quiz hashtags related to the category (e.g., "#TeluguQuiz #QuizTime #GKTelugu ...").
+    3. "caption": Write a highly engaging, catchy Instagram Reels caption in natural conversational Telugu (2-3 short lines). Start with an attention-grabbing hook/challenge (e.g., '🧠 మీ మెదడుకు ఒక చిన్న పరీక్ష!' or '🤔 90% మంది దీనికి తప్పు సమాధానం చెబుతారు!'), then ask viewers to comment A, B, C, or D below and tag a smart friend. Use expressive emojis. Do NOT reveal the correct answer!
+    4. "hashtags": A string of 6 viral Telugu and English quiz hashtags tailored to the category (3 Telugu hashtags + 3 English hashtags, e.g., "#TeluguQuiz #TeluguGK #QuizTimesTelugu #DailyTrivia #BrainTeaser #GeneralKnowledge").
     """
 
+    # Tier 1: Google Gemini API (gemini-2.5-flash)
+    if GEMINI_API_KEY:
+        try:
+            gemini_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+            g_res = requests.post(
+                gemini_url,
+                headers={"Content-Type": "application/json"},
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"responseMimeType": "application/json"}
+                },
+                timeout=30
+            )
+            if g_res.status_code == 200:
+                g_text = g_res.json()["candidates"][0]["content"]["parts"][0]["text"]
+                data = parse_clean_json(g_text)
+                data["ai_provider"] = "Google Gemini"
+                print("Metadata generated via Tier 1: Google Gemini")
+                return data
+            else:
+                print(f"Gemini HTTP {g_res.status_code}: {g_res.text[:200]}")
+        except Exception as e:
+            print(f"Gemini failed, falling back to Groq: {e}")
+
+    # Tier 2: Groq API
     if GROQ_API_KEY:
         try:
             res = requests.post(
@@ -277,10 +308,16 @@ def get_ai_metadata(question, opts, layout_theme, art_style):
                 timeout=30
             )
             if res.status_code == 200:
-                return json.loads(res.json()["choices"][0]["message"]["content"])
+                data = parse_clean_json(res.json()["choices"][0]["message"]["content"])
+                data["ai_provider"] = "Groq AI"
+                print("Metadata generated via Tier 2: Groq AI")
+                return data
+            else:
+                print(f"Groq HTTP {res.status_code}: {res.text[:200]}")
         except Exception as e:
-            print(f"Groq failed, switching to OpenRouter: {e}")
+            print(f"Groq failed, falling back to OpenRouter: {e}")
 
+    # Tier 3: OpenRouter Free API
     res = requests.post(
         "https://openrouter.ai/api/v1/chat/completions",
         headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json"},
@@ -291,10 +328,12 @@ def get_ai_metadata(question, opts, layout_theme, art_style):
         timeout=45
     )
     if res.status_code != 200:
-        raise Exception(f"OpenRouter failed ({res.status_code}): {res.text}")
+        raise Exception(f"All AI providers failed. OpenRouter ({res.status_code}): {res.text}")
 
-    content = res.json()["choices"][0]["message"]["content"].replace("```json", "").replace("```", "").strip()
-    return json.loads(content)
+    data = parse_clean_json(res.json()["choices"][0]["message"]["content"])
+    data["ai_provider"] = "OpenRouter AI"
+    print("Metadata generated via Tier 3: OpenRouter AI")
+    return data
 
 
 def generate_gradient_fallback(output_path="bg.jpg"):
@@ -623,7 +662,6 @@ def delete_github_release(release_id, tag_name):
 
 
 def get_live_telugu_location():
-    """Fetches a verified Location ID dynamically via Meta Graph API Pages Search."""
     cities = [
         "Hyderabad, Telangana",
         "Vijayawada, Andhra Pradesh",
@@ -649,7 +687,6 @@ def get_live_telugu_location():
             data = search_res.get("data", [])
             for item in data:
                 if "id" in item:
-                    print(f"Live API resolved location: {item.get('name')} -> {item['id']}")
                     return item.get("name", city), item["id"]
         except Exception as e:
             print(f"Live location search warning ({city}): {e}")
@@ -661,7 +698,6 @@ def post_to_instagram(video_url, cover_url, caption):
     base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
     city_name, loc_id = get_live_telugu_location()
 
-    # Stepwise Graceful Degradation so audio_name & cover_url are NEVER lost if location_id fails!
     attempts = []
     if loc_id:
         attempts.append((
@@ -678,7 +714,6 @@ def post_to_instagram(video_url, cover_url, caption):
             }
         ))
 
-    # Attempt 2: Keep audio_name + cover_url + Trial Reel (drop location_id)
     attempts.append((
         "Audio Name + Cover (No Location)",
         {
@@ -692,7 +727,6 @@ def post_to_instagram(video_url, cover_url, caption):
         }
     ))
 
-    # Attempt 3: Keep audio_name + Trial Reel (drop cover_url & location_id)
     attempts.append((
         "Audio Name Only (No Location/Cover)",
         {
@@ -705,7 +739,6 @@ def post_to_instagram(video_url, cover_url, caption):
         }
     ))
 
-    # Attempt 4: Core Minimal Trial Reel Fallback
     attempts.append((
         "Core Minimal Fallback",
         {
@@ -725,9 +758,7 @@ def post_to_instagram(video_url, cover_url, caption):
         if "id" in res:
             container_res = res
             applied_mode = mode_label
-            print(f"Container created using mode: {mode_label}")
             break
-        print(f"Attempt '{mode_label}' rejected ({res}), trying next fallback...")
 
     if "id" not in container_res:
         raise Exception(f"Container creation failed across all fallbacks: {container_res}")
@@ -810,7 +841,7 @@ def main():
         chosen_layout = layouts[current_idx % len(layouts)]
         chosen_style = art_styles[(current_idx + (current_idx // len(layouts))) % len(art_styles)]
 
-        # 1. Get AI Category, Layout & Art-Style Aware Image Prompt, Caption & Hashtags
+        # 1. Get AI Category, Catchy Telugu Caption & Hashtags (Gemini -> Groq -> OpenRouter)
         meta = get_ai_metadata(question, opts, chosen_layout, chosen_style)
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
@@ -847,6 +878,7 @@ def main():
         msg = (
             "✅ Quiz Times Trial Reel అప్‌లోడ్ అయింది!\n"
             f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
+            f"🤖 క్యాప్షన్ AI: {meta.get('ai_provider', 'AI')}\n"
             f"📍 సెట్టింగ్స్: {applied_mode}\n"
             f"🎵 మ్యూజిక్ స్టైల్: {music_style_name}\n"
             f"🎨 లేఅవుట్: {chosen_layout}\n"
