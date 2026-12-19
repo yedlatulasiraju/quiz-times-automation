@@ -98,23 +98,77 @@ def find_soundfont():
     return None
 
 
-def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=40):
+def generate_unique_bg_music(question_index, out_wav="bg_music.wav", duration_sec=40):
+    """Generates a distinctly different multi-track quiz melody + bass/chord groove for every single reel."""
     midi_path = "temp_tune.mid"
     sf2_path = find_soundfont()
     if not sf2_path:
         return None
 
-    scales = [
-        [60, 62, 64, 67, 69, 72, 74, 76],
-        [62, 64, 66, 69, 71, 74, 76, 78],
-        [57, 60, 62, 64, 67, 69, 72, 74],
-        [65, 67, 69, 72, 74, 77, 79, 81],
-        [64, 67, 69, 71, 74, 76, 79, 81]
+    # Seed with question_index + current timestamp so every reel gets a completely fresh composition
+    rng = random.Random(f"{question_index}-{time.time()}")
+
+    styles = [
+        {
+            "name": "Upbeat Game Show",
+            "scale": [60, 62, 64, 67, 69, 72, 74, 76],
+            "bass_root": [48, 43, 45, 41],
+            "lead_inst": 12,   # Marimba
+            "pad_inst": 4,     # Electric Piano
+            "tempo_us": 440000,
+            "rhythm": [240, 240, 480, 240, 240, 480]
+        },
+        {
+            "name": "Suspense Countdown",
+            "scale": [57, 60, 62, 64, 67, 69, 72, 74],
+            "bass_root": [45, 41, 48, 43],
+            "lead_inst": 11,   # Vibraphone
+            "pad_inst": 48,    # String Ensemble
+            "tempo_us": 520000,
+            "rhythm": [480, 240, 240, 480, 480]
+        },
+        {
+            "name": "Indian Classical Fusion",
+            "scale": [60, 61, 64, 65, 67, 68, 71, 72],  # Mayamalavagowla / Bhairav feel
+            "bass_root": [48, 48, 43, 48],
+            "lead_inst": 104,  # Sitar
+            "pad_inst": 108,   # Kalimba / Plucked
+            "tempo_us": 500000,
+            "rhythm": [240, 480, 240, 240, 240, 480]
+        },
+        {
+            "name": "Happy Acoustic Folk",
+            "scale": [65, 67, 69, 72, 74, 77, 79, 81],
+            "bass_root": [41, 48, 45, 46],
+            "lead_inst": 24,   # Acoustic Guitar
+            "pad_inst": 0,     # Acoustic Grand Piano
+            "tempo_us": 460000,
+            "rhythm": [240, 240, 240, 240, 480, 480]
+        },
+        {
+            "name": "Future Synth Quiz",
+            "scale": [64, 67, 69, 71, 74, 76, 79, 81],
+            "bass_root": [40, 45, 47, 43],
+            "lead_inst": 81,   # Sawtooth Synth Lead
+            "pad_inst": 88,    # New Age Synth Pad
+            "tempo_us": 420000,
+            "rhythm": [240, 240, 240, 480, 240, 480]
+        },
+        {
+            "name": "Playful Music Box",
+            "scale": [62, 64, 66, 69, 71, 74, 76, 78],
+            "bass_root": [50, 45, 47, 43],
+            "lead_inst": 10,   # Music Box
+            "pad_inst": 46,    # Orchestral Harp
+            "tempo_us": 540000,
+            "rhythm": [360, 120, 480, 360, 120, 480]
+        }
     ]
-    instruments = [12, 11, 0, 4, 13, 108]
-    scale = random.choice(scales)
-    instrument = random.choice(instruments)
-    step_ticks = random.choice([240, 280, 320])
+
+    chosen_style = styles[question_index % len(styles)]
+    scale = chosen_style["scale"]
+    rhythm = chosen_style["rhythm"]
+    tempo_us = chosen_style["tempo_us"] + rng.randint(-30000, 30000)
 
     def var_len(val):
         buf = [val & 0x7F]
@@ -123,38 +177,63 @@ def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=40):
             buf.append((val & 0x7F) | 0x80)
         return bytes(reversed(buf))
 
-    events = bytearray()
-    events += b"\x00\xFF\x51\x03\x07\xA1\x20"
-    events += b"\x00\xC0" + bytes([instrument])
+    # Track 0: Lead Melody
+    t0 = bytearray()
+    t0 += b"\x00\xFF\x51\x03" + tempo_us.to_bytes(3, "big")
+    t0 += b"\x00\xC0" + bytes([chosen_style["lead_inst"]])
 
-    motif = [random.choice(scale) for _ in range(8)]
-    total_notes = int((duration_sec * 480) / step_ticks) + 15
+    motif = [rng.choice(scale) for _ in range(len(rhythm))]
+    elapsed_ticks = 0
+    target_ticks = int((duration_sec * 1_000_000 / tempo_us) * 480) + 960
+    step_idx = 0
 
-    for i in range(total_notes):
-        if i % 8 == 0 and i > 0:
-            motif[random.randint(0, 7)] = random.choice(scale)
-        note = motif[i % 8]
-        vel = 110 if i % 4 == 0 else 90
-        events += b"\x00\x90" + bytes([note, vel])
-        events += var_len(step_ticks) + b"\x80" + bytes([note, 0])
+    while elapsed_ticks < target_ticks:
+        if step_idx % len(rhythm) == 0 and step_idx > 0:
+            motif[rng.randint(0, len(motif) - 1)] = rng.choice(scale)
+        note = motif[step_idx % len(motif)]
+        dur = rhythm[step_idx % len(rhythm)]
+        vel = 112 if step_idx % 2 == 0 else 88
+        t0 += b"\x00\x90" + bytes([note, vel])
+        t0 += var_len(dur) + b"\x80" + bytes([note, 0])
+        elapsed_ticks += dur
+        step_idx += 1
+    t0 += b"\x00\xFF\x2F\x00"
 
-    events += b"\x00\xFF\x2F\x00"
-    header = b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480)
-    track = b"MTrk" + struct.pack(">I", len(events)) + bytes(events)
+    # Track 1: Warm Bass & Chord Accompaniment
+    t1 = bytearray()
+    t1 += b"\x00\xC1" + bytes([chosen_style["pad_inst"]])
+    bass_notes = chosen_style["bass_root"]
+    b_elapsed = 0
+    b_idx = 0
+    while b_elapsed < target_ticks:
+        b_note = bass_notes[b_idx % len(bass_notes)]
+        b_dur = 960  # 2 beats per chord
+        t1 += b"\x00\x91" + bytes([b_note, 72])
+        t1 += b"\x00\x91" + bytes([b_note + 7, 62])
+        t1 += var_len(b_dur) + b"\x81" + bytes([b_note, 0])
+        t1 += b"\x00\x81" + bytes([b_note + 7, 0])
+        b_elapsed += b_dur
+        b_idx += 1
+    t1 += b"\x00\xFF\x2F\x00"
+
+    header = b"MThd" + struct.pack(">IHHH", 6, 1, 2, 480)
+    track0 = b"MTrk" + struct.pack(">I", len(t0)) + bytes(t0)
+    track1 = b"MTrk" + struct.pack(">I", len(t1)) + bytes(t1)
 
     with open(midi_path, "wb") as f:
-        f.write(header + track)
+        f.write(header + track0 + track1)
 
     try:
         subprocess.run(
-            ["fluidsynth", "-ni", "-g", "1.5", sf2_path, midi_path, "-F", out_wav, "-r", "44100"],
+            ["fluidsynth", "-ni", "-g", "1.6", sf2_path, midi_path, "-F", out_wav, "-r", "44100"],
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
         if os.path.exists(out_wav) and os.path.getsize(out_wav) > 10000:
-            return out_wav
+            print(f"Generated unique BG music style: {chosen_style['name']}")
+            return out_wav, chosen_style["name"]
     except Exception as e:
         print(f"FluidSynth error: {e}")
-    return None
+    return None, "None"
 
 
 def get_ai_metadata(question, opts, layout_theme, art_style):
@@ -333,12 +412,12 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
 
     # 6 Distinct Non-Green Color Palettes (Strictly NO Green)
     color_palettes = [
-        [(225, 29, 72), (37, 99, 235), (147, 51, 234), (234, 88, 12)],      # Rose, Royal Blue, Purple, Orange
-        [(219, 39, 119), (2, 132, 199), (124, 58, 237), (217, 119, 6)],     # Magenta, Sky Blue, Violet, Amber
-        [(220, 38, 38), (29, 78, 216), (162, 28, 175), (194, 65, 12)],      # Crimson, Cobalt, Fuchsia, Rust
-        [(190, 18, 60), (67, 56, 202), (109, 40, 217), (180, 83, 9)],       # Ruby, Indigo, Deep Violet, Ochre
-        [(239, 68, 68), (14, 165, 233), (168, 85, 247), (245, 158, 11)],    # Coral Red, Cyan, Lavender, Gold
-        [(157, 23, 77), (30, 64, 175), (134, 25, 143), (154, 52, 18)]       # Berry, Navy Blue, Plum, Terracotta
+        [(225, 29, 72), (37, 99, 235), (147, 51, 234), (234, 88, 12)],
+        [(219, 39, 119), (2, 132, 199), (124, 58, 237), (217, 119, 6)],
+        [(220, 38, 38), (29, 78, 216), (162, 28, 175), (194, 65, 12)],
+        [(190, 18, 60), (67, 56, 202), (109, 40, 217), (180, 83, 9)],
+        [(239, 68, 68), (14, 165, 233), (168, 85, 247), (245, 158, 11)],
+        [(157, 23, 77), (30, 64, 175), (134, 25, 143), (154, 52, 18)]
     ]
     colors = random.choice(color_palettes)
     labels = ["A", "B", "C", "D"]
@@ -543,48 +622,115 @@ def delete_github_release(release_id, tag_name):
     requests.delete(f"https://api.github.com/repos/{GITHUB_REPOSITORY}/git/refs/tags/{tag_name}", headers=headers)
 
 
+def get_live_telugu_location():
+    """Fetches a verified Location ID dynamically via Meta Graph API Pages Search."""
+    cities = [
+        "Hyderabad, Telangana",
+        "Vijayawada, Andhra Pradesh",
+        "Visakhapatnam, Andhra Pradesh",
+        "Warangal, Telangana",
+        "Tirupati, Andhra Pradesh",
+        "Guntur, Andhra Pradesh"
+    ]
+    random.shuffle(cities)
+
+    for city in cities:
+        try:
+            search_res = requests.get(
+                "https://graph.facebook.com/v21.0/pages/search",
+                params={
+                    "q": city,
+                    "fields": "id,name,location",
+                    "limit": 3,
+                    "access_token": IG_ACCESS_TOKEN
+                },
+                timeout=15
+            ).json()
+            data = search_res.get("data", [])
+            for item in data:
+                if "id" in item:
+                    print(f"Live API resolved location: {item.get('name')} -> {item['id']}")
+                    return item.get("name", city), item["id"]
+        except Exception as e:
+            print(f"Live location search warning ({city}): {e}")
+
+    return None, None
+
+
 def post_to_instagram(video_url, cover_url, caption):
     base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
+    city_name, loc_id = get_live_telugu_location()
 
-    # Major Telugu Cities Location IDs for targeted regional reach
-    telugu_locations = [
-        ("Hyderabad, Telangana", "106012656104673"),
-        ("Vijayawada, Andhra Pradesh", "108152382545724"),
-        ("Visakhapatnam, Andhra Pradesh", "103116413060718"),
-        ("Warangal, Telangana", "112036455480259"),
-        ("Tirupati, Andhra Pradesh", "108475285845791"),
-        ("Guntur, Andhra Pradesh", "104008652968274")
-    ]
-    chosen_city, chosen_loc_id = random.choice(telugu_locations)
+    # Stepwise Graceful Degradation so audio_name & cover_url are NEVER lost if location_id fails!
+    attempts = []
+    if loc_id:
+        attempts.append((
+            f"{city_name}",
+            {
+                "media_type": "REELS",
+                "video_url": video_url,
+                "cover_url": cover_url,
+                "caption": caption,
+                "location_id": loc_id,
+                "audio_name": "Quiz Times Telugu Challenge",
+                "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
+                "access_token": IG_ACCESS_TOKEN
+            }
+        ))
 
-    payload = {
-        "media_type": "REELS",
-        "video_url": video_url,
-        "cover_url": cover_url,
-        "caption": caption,
-        "location_id": chosen_loc_id,
-        "audio_name": "Quiz Times Telugu Challenge",
-        "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
-        "access_token": IG_ACCESS_TOKEN
-    }
+    # Attempt 2: Keep audio_name + cover_url + Trial Reel (drop location_id)
+    attempts.append((
+        "Audio Name + Cover (No Location)",
+        {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "cover_url": cover_url,
+            "caption": caption,
+            "audio_name": "Quiz Times Telugu Challenge",
+            "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
+            "access_token": IG_ACCESS_TOKEN
+        }
+    ))
 
-    container_res = requests.post(f"{base_url}/media", data=payload).json()
+    # Attempt 3: Keep audio_name + Trial Reel (drop cover_url & location_id)
+    attempts.append((
+        "Audio Name Only (No Location/Cover)",
+        {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "caption": caption,
+            "audio_name": "Quiz Times Telugu Challenge",
+            "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
+            "access_token": IG_ACCESS_TOKEN
+        }
+    ))
 
-    # Safe Fallback: If location_id or audio_name causes an API rejection, retry cleanly without optional tags
-    if "id" not in container_res:
-        print(f"Primary container request warning ({container_res}), retrying with core parameters...")
-        chosen_city = "Default (No Location Tag)"
-        fallback_payload = {
+    # Attempt 4: Core Minimal Trial Reel Fallback
+    attempts.append((
+        "Core Minimal Fallback",
+        {
             "media_type": "REELS",
             "video_url": video_url,
             "caption": caption,
             "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
             "access_token": IG_ACCESS_TOKEN
         }
-        container_res = requests.post(f"{base_url}/media", data=fallback_payload).json()
+    ))
+
+    container_res = {}
+    applied_mode = "Core Minimal Fallback"
+
+    for mode_label, payload in attempts:
+        res = requests.post(f"{base_url}/media", data=payload).json()
+        if "id" in res:
+            container_res = res
+            applied_mode = mode_label
+            print(f"Container created using mode: {mode_label}")
+            break
+        print(f"Attempt '{mode_label}' rejected ({res}), trying next fallback...")
 
     if "id" not in container_res:
-        raise Exception(f"Container creation failed: {container_res}")
+        raise Exception(f"Container creation failed across all fallbacks: {container_res}")
 
     creation_id = container_res["id"]
 
@@ -608,7 +754,7 @@ def post_to_instagram(video_url, cover_url, caption):
     if "id" not in pub_res:
         raise Exception(f"Publish failed: {pub_res}")
 
-    return chosen_city
+    return applied_mode
 
 
 def main():
@@ -634,7 +780,6 @@ def main():
             str(row["D"]).strip()
         ]
 
-        # 12 Layout Themes x 10 Art Styles = 120+ Unique Visual Combinations
         layouts = [
             "split_character_right",
             "split_character_left",
@@ -672,7 +817,7 @@ def main():
         # 2. Generate Unique Multi-Layout Design Image
         create_quiz_image(question, opts, meta["image_prompt"], chosen_layout)
 
-        # 3. Generate Telugu Voice & Unique BG Music
+        # 3. Generate Telugu Voice & Distinct Multi-Track BG Music per Reel
         voice_text = (
             f"{question}. "
             f"ఆప్షన్ ఏ: {opts[0]}. "
@@ -683,13 +828,13 @@ def main():
             f"మరిన్ని ఇలాంటి పోస్ట్‌ల కోసం మన పేజీని ఫాలో చేయండి మరియు మీ ఫ్రెండ్స్‌కి షేర్ చేయండి!"
         )
         asyncio.run(generate_voice(voice_text))
-        bg_music_path = generate_unique_bg_music()
+        bg_music_path, music_style_name = generate_unique_bg_music(current_idx)
         create_video(bg_music_path=bg_music_path)
 
-        # 4. Upload Video & Cover Image to GitHub Release, then Post with Reach Boosters
+        # 4. Upload Video & Cover Image to GitHub Release, then Post with Stepwise Fallbacks
         video_url, cover_url, release_id, tag_name = upload_media_to_github_release()
         try:
-            tagged_city = post_to_instagram(video_url, cover_url, full_caption)
+            applied_mode = post_to_instagram(video_url, cover_url, full_caption)
         finally:
             delete_github_release(release_id, tag_name)
 
@@ -700,11 +845,11 @@ def main():
 
         remaining = total_rows - new_idx
         msg = (
-            "✅ Quiz Times Trial Reel (Reach Boosters Active) అప్‌లోడ్ అయింది!\n"
+            "✅ Quiz Times Trial Reel అప్‌లోడ్ అయింది!\n"
             f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
-            f"📍 లొకేషన్: {tagged_city}\n"
+            f"📍 సెట్టింగ్స్: {applied_mode}\n"
+            f"🎵 మ్యూజిక్ స్టైల్: {music_style_name}\n"
             f"🎨 లేఅవుట్: {chosen_layout}\n"
-            f"🖌️ ఆర్ట్ స్టైల్: {chosen_style}\n"
             f"🏷️ కేటగిరీ: {meta['category']}\n"
             f"📊 మిగిలి ఉన్న ప్రశ్నలు: {remaining}"
         )
