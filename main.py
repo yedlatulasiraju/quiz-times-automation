@@ -1,6 +1,7 @@
 import os
 import json
 import time
+import base64
 import random
 import struct
 import textwrap
@@ -14,6 +15,9 @@ from PIL import Image, ImageDraw, ImageFont
 # Environment Variables from GitHub Secrets
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID")
+CF_API_TOKEN = os.getenv("CF_API_TOKEN")
+HF_TOKEN = os.getenv("HF_TOKEN")
 IG_ACCESS_TOKEN = os.getenv("IG_ACCESS_TOKEN")
 IG_USER_ID = os.getenv("IG_USER_ID")
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -37,42 +41,47 @@ def send_telegram(message):
 
 def get_font(size, telugu=False):
     if telugu:
-        # Different stylish Telugu fonts from Google Fonts repository
         telugu_fonts = [
-            ("BalooTammudu2.ttf", "https://github.com/google/fonts/raw/main/ofl/balootammudu2/BalooTammudu2%5Bwght%5D.ttf", 700),
-            ("Ramabhadra.ttf", "https://github.com/google/fonts/raw/main/ofl/ramabhadra/Ramabhadra-Regular.ttf", None),
-            ("NTR.ttf", "https://github.com/google/fonts/raw/main/ofl/ntr/NTR-Regular.ttf", None),
-            ("Mallanna.ttf", "https://github.com/google/fonts/raw/main/ofl/mallanna/Mallanna-Regular.ttf", None),
-            ("Mandali.ttf", "https://github.com/google/fonts/raw/main/ofl/mandali/Mandali-Regular.ttf", None),
-            ("NotoSansTelugu.ttf", "https://github.com/google/fonts/raw/main/ofl/notosanstelugu/NotoSansTelugu%5Bwdth%2Cwght%5D.ttf", 700)
+            ("BalooTammudu2-Bold.ttf", "https://github.com/google/fonts/raw/main/ofl/balootammudu2/BalooTammudu2%5Bwght%5D.ttf", 700),
+            ("Ramabhadra-Regular.ttf", "https://github.com/google/fonts/raw/main/ofl/ramabhadra/Ramabhadra-Regular.ttf", None),
+            ("NTR-Regular.ttf", "https://github.com/google/fonts/raw/main/ofl/ntr/NTR-Regular.ttf", None),
+            ("Mallanna-Regular.ttf", "https://github.com/google/fonts/raw/main/ofl/mallanna/Mallanna-Regular.ttf", None),
+            ("Mandali-Regular.ttf", "https://github.com/google/fonts/raw/main/ofl/mandali/Mandali-Regular.ttf", None),
+            ("NotoSansTelugu-Bold.ttf", "https://github.com/google/fonts/raw/main/ofl/notosanstelugu/NotoSansTelugu%5Bwdth%2Cwght%5D.ttf", 700)
         ]
         random.shuffle(telugu_fonts)
 
-        for fname, url, weight in telugu_fonts:
-            try:
-                if not os.path.exists(fname):
+        for font_file, url, weight in telugu_fonts:
+            if not os.path.exists(font_file):
+                try:
                     res = requests.get(url, timeout=20)
                     if res.status_code == 200 and len(res.content) > 10000:
-                        with open(fname, "wb") as f:
+                        with open(font_file, "wb") as f:
                             f.write(res.content)
-                if os.path.exists(fname):
-                    font = ImageFont.truetype(fname, size)
+                except Exception as e:
+                    print(f"Font download warning ({font_file}): {e}")
+
+            if os.path.exists(font_file):
+                try:
+                    font = ImageFont.truetype(font_file, size)
                     if weight:
                         try:
                             font.set_variation_by_axes([weight])
                         except Exception:
                             pass
-                    print(f"Selected Telugu Font: {fname}")
+                    print(f"Using Telugu font: {font_file}")
                     return font
-            except Exception as e:
-                print(f"Font {fname} warning: {e}")
+                except Exception as e:
+                    print(f"Font load warning ({font_file}): {e}")
 
-        # Fallback to system Telugu font
         try:
             out = subprocess.check_output(["fc-list", ":lang=te", "file"]).decode().splitlines()
+            for line in out:
+                path = line.split(":")[0].strip()
+                if "Bold" in path and path.endswith((".ttf", ".otf")):
+                    return ImageFont.truetype(path, size)
             if out:
-                chosen = random.choice(out).split(":")[0].strip()
-                return ImageFont.truetype(chosen, size)
+                return ImageFont.truetype(out[0].split(":")[0].strip(), size)
         except Exception as e:
             print(f"System Telugu font lookup warning: {e}")
 
@@ -80,26 +89,23 @@ def get_font(size, telugu=False):
 
 
 def find_soundfont():
-    # Automatically search system for any installed .sf2 soundfont
-    search_dirs = ["/usr/share/sounds", "/usr/share/soundfonts", "/usr/local/share"]
-    for sdir in search_dirs:
-        if os.path.exists(sdir):
-            for root, _, files in os.walk(sdir):
-                for f in files:
-                    if f.endswith(".sf2"):
-                        return os.path.join(root, f)
+    search_dirs = ["/usr/share/sounds/sf2", "/usr/share/soundfonts"]
+    for d in search_dirs:
+        if os.path.exists(d):
+            for root, _, files in os.walk(d):
+                for file in files:
+                    if file.endswith(".sf2"):
+                        return os.path.join(root, file)
     return None
 
 
-def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=45):
-    """Generates a unique, audible, pleasant quiz background melody using FluidSynth."""
+def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=40):
+    """Generates a unique, audible, copyright-free quiz background melody using FluidSynth."""
     midi_path = "temp_tune.mid"
     sf2_path = find_soundfont()
     if not sf2_path:
-        print("WARNING: No .sf2 SoundFont found on system!")
+        print("No SoundFont (.sf2) file found on system.")
         return None
-
-    print(f"Using SoundFont: {sf2_path}")
 
     scales = [
         [60, 62, 64, 67, 69, 72, 74, 76],  # C Major Pentatonic
@@ -108,10 +114,10 @@ def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=45):
         [65, 67, 69, 72, 74, 77, 79, 81],  # F Major Pentatonic
         [64, 67, 69, 71, 74, 76, 79, 81]   # E Minor Pentatonic
     ]
-    instruments = [12, 11, 0, 4, 13, 108]  # Marimba, Vibraphone, Piano, E-Piano, Xylophone, Kalimba
+    instruments = [12, 11, 0, 4, 13, 108]
     scale = random.choice(scales)
     instrument = random.choice(instruments)
-    step_ticks = random.choice([240, 300, 360])
+    step_ticks = random.choice([240, 280, 320])
 
     def var_len(val):
         buf = [val & 0x7F]
@@ -121,6 +127,7 @@ def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=45):
         return bytes(reversed(buf))
 
     events = bytearray()
+    events += b"\x00\xFF\x51\x03\x07\xA1\x20"
     events += b"\x00\xC0" + bytes([instrument])
 
     motif = [random.choice(scale) for _ in range(8)]
@@ -131,11 +138,9 @@ def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=45):
             motif[random.randint(0, 7)] = random.choice(scale)
 
         note = motif[i % 8]
-        # High MIDI velocity (95-115) so background music is clearly audible
-        vel = random.randint(100, 115) if i % 4 == 0 else random.randint(85, 100)
+        vel = 110 if i % 4 == 0 else 90
         events += b"\x00\x90" + bytes([note, vel])
-        events += var_len(step_ticks - 20) + b"\x80" + bytes([note, 0])
-        events += b"\x14"
+        events += var_len(step_ticks) + b"\x80" + bytes([note, 0])
 
     events += b"\x00\xFF\x2F\x00"
 
@@ -146,7 +151,6 @@ def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=45):
         f.write(header + track)
 
     try:
-        # Boost gain (-g 1.5) in FluidSynth so audio level is strong
         subprocess.run(
             ["fluidsynth", "-ni", "-g", "1.5", sf2_path, midi_path, "-F", out_wav, "-r", "44100"],
             check=True,
@@ -154,7 +158,7 @@ def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=45):
             stderr=subprocess.DEVNULL
         )
         if os.path.exists(out_wav) and os.path.getsize(out_wav) > 10000:
-            print(f"Generated unique BG music: {out_wav} ({os.path.getsize(out_wav)} bytes)")
+            print(f"Generated unique background music ({out_wav}) using {sf2_path}")
             return out_wav
     except Exception as e:
         print(f"FluidSynth music generation error: {e}")
@@ -211,6 +215,7 @@ def get_ai_metadata(question, opts):
 
 
 def generate_gradient_fallback(output_path="bg.jpg"):
+    """Tier 4 Fallback: Python-generated rich multi-color gradient + geometric art."""
     palettes = [
         ((30, 58, 138), (124, 58, 237)),    # Royal Blue to Purple
         ((15, 118, 110), (3, 105, 161)),    # Teal to Ocean Blue
@@ -232,34 +237,85 @@ def generate_gradient_fallback(output_path="bg.jpg"):
 
     overlay = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
     odraw = ImageDraw.Draw(overlay)
-    for _ in range(14):
+    for _ in range(16):
         rx = random.randint(-100, 1080)
         ry = random.randint(-100, 1920)
-        radius = random.randint(80, 260)
-        odraw.ellipse([(rx - radius, ry - radius), (rx + radius, ry + radius)], fill=(255, 255, 255, 25))
+        radius = random.randint(80, 280)
+        odraw.ellipse([(rx - radius, ry - radius), (rx + radius, ry + radius)], fill=(255, 255, 255, 28))
 
     img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
     img.save(output_path)
 
 
 def download_background_image(image_prompt, output_path="bg.jpg"):
+    """4-Tier Image Generation Pipeline:
+    1. Pollinations.ai (No key)
+    2. Cloudflare Workers AI FLUX.1-schnell (Free daily 10,000 Neurons)
+    3. Hugging Face Inference API FLUX.1-schnell (Free monthly credits)
+    4. Python PIL Procedural Gradient Template (100% offline-proof fallback)
+    """
+    # Tier 1: Pollinations.ai
     encoded_prompt = requests.utils.quote(image_prompt)
-    url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
-
+    poll_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
     for _ in range(2):
         try:
-            bg_res = requests.get(url, timeout=30)
+            bg_res = requests.get(poll_url, timeout=25)
             if bg_res.status_code == 200 and len(bg_res.content) > 5000:
                 with open(output_path, "wb") as f:
                     f.write(bg_res.content)
                 Image.open(output_path).verify()
+                print("Background generated via Tier 1: Pollinations.ai")
                 return
-            print(f"Background URL returned {bg_res.status_code}, retrying...")
+            print(f"Pollinations returned HTTP {bg_res.status_code}")
         except Exception as e:
-            print(f"Background fetch warning: {e}")
+            print(f"Pollinations warning: {e}")
         time.sleep(2)
 
-    print("Using dynamic gradient background fallback.")
+    # Tier 2: Cloudflare Workers AI (@cf/black-forest-labs/flux-1-schnell)
+    if CF_ACCOUNT_ID and CF_API_TOKEN:
+        try:
+            cf_url = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+            cf_res = requests.post(
+                cf_url,
+                headers={"Authorization": f"Bearer {CF_API_TOKEN}", "Content-Type": "application/json"},
+                json={"prompt": image_prompt, "num_steps": 4},
+                timeout=45
+            )
+            if cf_res.status_code == 200:
+                data = cf_res.json()
+                img_b64 = data.get("result", {}).get("image")
+                if img_b64:
+                    with open(output_path, "wb") as f:
+                        f.write(base64.b64decode(img_b64))
+                    Image.open(output_path).verify()
+                    print("Background generated via Tier 2: Cloudflare Workers AI")
+                    return
+            print(f"Cloudflare AI returned HTTP {cf_res.status_code}: {cf_res.text[:200]}")
+        except Exception as e:
+            print(f"Cloudflare AI warning: {e}")
+
+    # Tier 3: Hugging Face Inference API (black-forest-labs/FLUX.1-schnell)
+    if HF_TOKEN:
+        try:
+            hf_url = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
+            hf_res = requests.post(
+                hf_url,
+                headers={"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"},
+                json={"inputs": image_prompt},
+                timeout=45
+            )
+            if hf_res.status_code == 200 and len(hf_res.content) > 5000:
+                with open(output_path, "wb") as f:
+                    f.write(hf_res.content)
+                Image.open(output_path).verify()
+                print("Background generated via Tier 3: Hugging Face Inference API")
+                return
+            print(f"Hugging Face returned HTTP {hf_res.status_code}: {hf_res.text[:200]}")
+        except Exception as e:
+            print(f"Hugging Face warning: {e}")
+
+    # Tier 4: Python PIL Dynamic Gradient Fallback
+    print("All AI image servers busy/unavailable. Generating Tier 4 Python template background.")
     generate_gradient_fallback(output_path)
 
 
@@ -273,13 +329,11 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
 
     title_font = get_font(70, telugu=False)
     label_font = get_font(48, telugu=False)
-    q_font = get_font(54, telugu=True)
-    opt_font = get_font(48, telugu=True)
+    q_font = get_font(52, telugu=True)
+    opt_font = get_font(46, telugu=True)
     footer_font = get_font(42, telugu=False)
 
-    # All elements are strictly horizontally centered around x=540 (1080 / 2 = 540)
-
-    # 1. Top Header Banner (Width 680 -> x: 200 to 880, center 540)
+    # Top Header Banner (Perfectly Centered at x=540)
     draw.rounded_rectangle(
         [(200, 175), (880, 300)],
         radius=35,
@@ -289,10 +343,10 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
     )
     draw.text((540, 237), "QUIZ TIME!", fill=(20, 20, 20, 255), font=title_font, anchor="mm")
 
-    # 2. Question Box (Width 860 -> x: 110 to 970, center 540)
+    # Question Box (Perfectly Centered at x=540)
     wrapped_q = textwrap.fill(question, width=23)
     draw.rounded_rectangle(
-        [(110, 365), (970, 735)],
+        [(105, 365), (975, 735)],
         radius=40,
         fill=(255, 255, 255, 248),
         outline=(255, 100, 0, 255),
@@ -300,7 +354,7 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
     )
     draw.multiline_text((540, 550), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
 
-    # 3. Options A, B, C, D (Centered: Width 820 -> x: 130 to 950, center 540)
+    # Options A, B, C, D (Perfectly Centered: left=120, right=960 -> center=540)
     colors = [(220, 38, 38), (22, 163, 74), (147, 51, 234), (234, 88, 12)]
     labels = ["A", "B", "C", "D"]
     y_start = 800
@@ -309,19 +363,19 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
         y1 = y_start + (i * 165)
         y2 = y1 + 130
         draw.rounded_rectangle(
-            [(130, y1), (950, y2)],
+            [(120, y1), (960, y2)],
             radius=65,
             fill=(255, 255, 255, 248),
             outline=colors[i],
             width=6
         )
-        draw.ellipse([(145, y1 + 12), (251, y2 - 12)], fill=colors[i])
-        draw.text((198, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-        opt_text = textwrap.shorten(str(opts[i]), width=24, placeholder="...")
-        draw.text((280, (y1 + y2) // 2 + 4), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
+        draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
+        draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+        opt_text = textwrap.shorten(str(opts[i]), width=25, placeholder="...")
+        draw.text((270, (y1 + y2) // 2 + 4), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
 
-    # 4. Footer CTA (Centered: Width 740 -> x: 170 to 910, center 540)
-    draw.rounded_rectangle([(170, 1505), (910, 1620)], radius=35, fill=(250, 204, 21, 255))
+    # Footer CTA (Perfectly Centered: left=160, right=920 -> center=540)
+    draw.rounded_rectangle([(160, 1505), (920, 1620)], radius=35, fill=(250, 204, 21, 255))
     draw.text((540, 1562), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
 
     img.convert("RGB").save(output_path)
@@ -334,7 +388,6 @@ async def generate_voice(text, out_audio="voice.mp3"):
 
 def create_video(image_path="quiz_card.png", audio_path="voice.mp3", bg_music_path=None, video_path="final_reel.mp4"):
     if bg_music_path and os.path.exists(bg_music_path):
-        # Mix voice (1.5x) and generated background music (0.35x) so music is clearly heard
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", image_path,
             "-i", audio_path, "-stream_loop", "-1", "-i", bg_music_path,
@@ -458,10 +511,10 @@ def main():
         meta = get_ai_metadata(question, opts)
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
-        # 2. Generate Dynamic Image with Random Stylish Telugu Font & Centered Layout
+        # 2. Generate Dynamic Image (4-Tier: Pollinations -> Cloudflare -> Hugging Face -> Python Gradient)
         create_quiz_image(question, opts, meta["image_prompt"])
 
-        # 3. Generate Telugu Voice with Follow & Share CTA + Unique Background Music
+        # 3. Generate Telugu Voice & Unique BG Music
         voice_text = (
             f"{question}. "
             f"ఆప్షన్ ఏ: {opts[0]}. "
