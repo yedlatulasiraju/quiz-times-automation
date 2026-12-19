@@ -765,17 +765,24 @@ def post_to_instagram(video_url, cover_url, caption):
 
     creation_id = container_res["id"]
 
-    for _ in range(18):
+    is_finished = False
+    last_status_res = {}
+    for _ in range(30):
         time.sleep(10)
         status_res = requests.get(
             f"https://graph.facebook.com/v21.0/{creation_id}",
             params={"fields": "status_code,status", "access_token": IG_ACCESS_TOKEN}
         ).json()
+        last_status_res = status_res
         status = status_res.get("status_code")
         if status == "FINISHED":
+            is_finished = True
             break
         elif status == "ERROR":
             raise Exception(f"Instagram video processing error: {status_res}")
+
+    if not is_finished:
+        raise Exception(f"Instagram video processing timed out after 300s: {last_status_res}")
 
     pub_res = requests.post(
         f"{base_url}/media_publish",
@@ -795,6 +802,7 @@ def main():
 
         df = pd.read_excel(EXCEL_FILE)
         df.columns = df.columns.str.strip()
+        df = df.dropna(subset=["Question", "A", "B", "C", "D"]).reset_index(drop=True)
         total_rows = len(df)
         current_idx = state.get("last_row", 0)
 
