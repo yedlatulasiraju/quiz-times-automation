@@ -2,7 +2,7 @@ name: Auto Post Quiz Reel
 
 on:
   schedule:
-    # ప్రతిరోజూ సాయంత్రం 6:15 PM IST (12:45 UTC) కి ఒక్కసారి మాత్రమే రన్ అవుతుంది
+    # ప్రతిరోజూ సాయంత్రం 6:15 PM IST (12:45 UTC) కి రన్ అవుతుంది
     - cron: '45 12 * * *'
   workflow_dispatch:
 
@@ -25,7 +25,7 @@ jobs:
       - name: Install FFmpeg, FluidSynth and Telugu Fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fluidsynth fluid-soundfont-gm timgm6mb-soundfont fonts-noto-core fonts-dejavu libraqm0 libfribidi0 fontconfig
+          sudo apt-get install -y ffmpeg fluidsynth fluid-soundfont-gm timgm6mb-soundfont fonts-noto-core fonts-noto-extra fonts-lohit-telu fonts-dejavu libraqm0 libfribidi0 fontconfig
           fc-cache -fv
 
       - name: Install Python Dependencies
