@@ -354,8 +354,9 @@ def create_quiz_image(question, opts, image_prompt, output_path="quiz_card.png")
     )
     draw.multiline_text((540, 550), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
 
-    # Options A, B, C, D (Perfectly Centered: left=120, right=960 -> center=540)
-    colors = [(220, 38, 38), (22, 163, 74), (147, 51, 234), (234, 88, 12)]
+    # Options A, B, C, D (4 distinct colors, strictly NO green color)
+    # Crimson Red, Royal Blue, Vibrant Purple, Deep Orange
+    colors = [(220, 38, 38), (37, 99, 235), (147, 51, 234), (234, 88, 12)]
     labels = ["A", "B", "C", "D"]
     y_start = 800
 
@@ -447,13 +448,14 @@ def delete_github_release(release_id, tag_name):
 def post_to_instagram(video_url, caption):
     base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
 
+    # Uploads as a Trial Reel (will not appear on main profile/reels grid until you manually share it)
     container_res = requests.post(
         f"{base_url}/media",
         data={
             "media_type": "REELS",
             "video_url": video_url,
             "caption": caption,
-            "share_to_feed": "true",
+            "trial_params": json.dumps({"graduation_strategy": "MANUAL"}),
             "access_token": IG_ACCESS_TOKEN
         }
     ).json()
@@ -528,7 +530,7 @@ def main():
         bg_music_path = generate_unique_bg_music()
         create_video(bg_music_path=bg_music_path)
 
-        # 4. Upload Video to Public GitHub Release & Post to Instagram
+        # 4. Upload Video to Public GitHub Release & Post to Instagram as Trial Reel
         video_url, release_id, tag_name = upload_to_github_release()
         try:
             post_to_instagram(video_url, full_caption)
@@ -542,7 +544,7 @@ def main():
 
         remaining = total_rows - new_idx
         msg = (
-            "✅ Quiz Times పోస్ట్ విజయవంతంగా పబ్లిష్ అయింది!\n"
+            "✅ Quiz Times Trial Reel విజయవంతంగా అప్‌లోడ్ అయింది!\n"
             f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
             f"🏷️ కేటగిరీ: {meta['category']}\n"
             f"📊 మిగిలి ఉన్న ప్రశ్నలు: {remaining}"
