@@ -157,16 +157,21 @@ def generate_unique_bg_music(out_wav="bg_music.wav", duration_sec=40):
     return None
 
 
-def get_ai_metadata(question, opts, layout_theme):
-    # Tailor image composition to the chosen layout so characters/subjects don't get covered by text boxes!
+def get_ai_metadata(question, opts, layout_theme, art_style):
     composition_hint = {
-        "split_character_right": "Place cute 3D Pixar-style Indian school kids thinking with hand on chin on the LEFT side of the vertical frame, leaving the right side slightly cleaner for text.",
+        "split_character_right": "Place cute 3D Pixar-style Indian school kids thinking with hand on chin on the LEFT side of the vertical frame, leaving the right side slightly cleaner.",
         "split_character_left": "Place a cute 3D cartoon professor or curious kids looking up with question marks on the RIGHT side of the vertical frame, leaving the left side slightly cleaner.",
-        "top_hero_scene": "Place a vibrant 3D animated illustration of the question subject in the TOP 35% of the vertical frame, with colorful soft bokeh below.",
-        "bottom_hero_scene": "Place a vibrant 3D animated illustration of the question subject in the BOTTOM 35% of the vertical frame, with bright sky/bokeh above.",
-        "neon_cyber_arena": "Futuristic 3D quiz game show studio background with glowing spotlights, floating 3D question marks, deep royal blue and gold colors, NO text.",
-        "storybook_3d_world": "Bright colorful Pixar-style 3D fantasy landscape with floating glowing lightbulbs and colorful question marks in the background, NO text."
-    }.get(layout_theme, "Vivid colorful 3D cartoon style vertical background illustration related to the topic, NO text in image.")
+        "top_hero_grid": "Place a vibrant central illustration of the question topic in the TOP 35% of the vertical frame, with soft glowing bokeh below.",
+        "bottom_hero_top_q": "Place a vibrant detailed illustration of the question topic in the BOTTOM 35% of the vertical frame, with bright sky and clouds above.",
+        "neon_cyber_arena": "Futuristic 3D quiz game show studio background with glowing spotlights and floating 3D question marks, deep royal blue and gold colors.",
+        "storybook_dashed": "Bright colorful fantasy storybook landscape with floating glowing lightbulbs and colorful question marks in the background.",
+        "golden_royal_frame": "Luxurious royal palace museum backdrop with warm golden dust particles, marble pillars, and dramatic studio lighting.",
+        "comic_pop_art": "Vibrant retro comic pop-art sunburst background with halftone dots, dynamic action stars, and bright contrasting colors.",
+        "glass_minimalist": "Dreamy pastel aurora gradient sky with soft glowing floating glass spheres and gentle light rays.",
+        "chalkboard_classroom": "Charming animated classroom blackboard background with cute chalk doodles of stars, rockets, globes, and lightbulbs around the edges.",
+        "floating_islands_2x2": "Magical floating sky islands in a bright sunset sky with waterfalls and glowing crystals.",
+        "festival_lantern_glow": "Warm festive evening sky filled with glowing golden floating lanterns, sparkles, and rich twilight colors."
+    }.get(layout_theme, "Vivid colorful vertical background illustration related to the topic.")
 
     prompt = f"""
     Analyze this Telugu MCQ question:
@@ -175,7 +180,7 @@ def get_ai_metadata(question, opts, layout_theme):
 
     Return ONLY a valid JSON object with these exact 4 keys:
     1. "category": The subject category in English (e.g., Science, Geography, History, Sports, GK).
-    2. "image_prompt": "{composition_hint} Topic visual context based on the question. Strictly NO text, NO letters, NO words in the image."
+    2. "image_prompt": "Art Style: {art_style}. Composition: {composition_hint} Subject: Visual elements inspired by the question topic. Strictly NO text, NO letters, NO numbers, NO words in the image."
     3. "caption": An engaging Instagram caption in Telugu encouraging users to comment their answer, with emojis.
     4. "hashtags": A string of 6 viral Telugu and English quiz hashtags related to the category (e.g., "#TeluguQuiz #QuizTime #GKTelugu ...").
     """
@@ -219,7 +224,9 @@ def generate_gradient_fallback(output_path="bg.jpg"):
         ((15, 118, 110), (3, 105, 161)),
         ((153, 27, 27), (180, 83, 9)),
         ((67, 56, 202), (190, 24, 93)),
-        ((88, 28, 135), (30, 27, 75))
+        ((88, 28, 135), (30, 27, 75)),
+        ((180, 83, 9), (126, 34, 206)),
+        ((17, 94, 89), (49, 46, 129))
     ]
     c1, c2 = random.choice(palettes)
     img = Image.new("RGB", (1080, 1920))
@@ -233,9 +240,9 @@ def generate_gradient_fallback(output_path="bg.jpg"):
 
     overlay = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
     odraw = ImageDraw.Draw(overlay)
-    for _ in range(16):
-        rx, ry, radius = random.randint(-100, 1080), random.randint(-100, 1920), random.randint(80, 280)
-        odraw.ellipse([(rx - radius, ry - radius), (rx + radius, ry + radius)], fill=(255, 255, 255, 28))
+    for _ in range(18):
+        rx, ry, radius = random.randint(-100, 1080), random.randint(-100, 1920), random.randint(70, 280)
+        odraw.ellipse([(rx - radius, ry - radius), (rx + radius, ry + radius)], fill=(255, 255, 255, 26))
     Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB").save(output_path)
 
 
@@ -294,27 +301,23 @@ def download_background_image(image_prompt, output_path="bg.jpg"):
 
 
 def draw_dashed_rounded_rect(draw, box, radius, fill, outline, width=6, dash_len=22, gap_len=14):
-    """Draws a playful comic/storybook style dashed border box like Canva quiz templates."""
     draw.rounded_rectangle(box, radius=radius, fill=fill)
     x1, y1, x2, y2 = box[0][0], box[0][1], box[1][0], box[1][1]
-    # Top and bottom dashed lines
     for x in range(x1 + radius, x2 - radius, dash_len + gap_len):
         draw.line([(x, y1), (min(x + dash_len, x2 - radius), y1)], fill=outline, width=width)
         draw.line([(x, y2), (min(x + dash_len, x2 - radius), y2)], fill=outline, width=width)
-    # Left and right dashed lines
     for y in range(y1 + radius, y2 - radius, dash_len + gap_len):
         draw.line([(x1, y), (x1, min(y + dash_len, y2 - radius))], fill=outline, width=width)
         draw.line([(x2, y), (x2, min(y + dash_len, y2 - radius))], fill=outline, width=width)
 
 
 def draw_decorative_stickers(draw):
-    """Adds colorful floating '?', '!' and lightbulb doodles to make every card look custom-designed."""
-    sticker_font = get_font(random.randint(75, 105), telugu=False)
+    sticker_font = get_font(random.randint(70, 100), telugu=False)
     sticker_colors = [(255, 59, 92, 230), (56, 189, 248, 230), (250, 204, 21, 230), (192, 132, 252, 230)]
-    spots = [(115, 150), (960, 160), (95, 1630), (955, 1610)]
+    spots = [(110, 145), (965, 155), (95, 1630), (960, 1615)]
     for sx, sy in spots:
-        if random.random() > 0.25:
-            sym = random.choice(["?", "!", "★"])
+        if random.random() > 0.3:
+            sym = random.choice(["?", "!", "★", "✦"])
             col = random.choice(sticker_colors)
             draw.text((sx + 4, sy + 4), sym, fill=(0, 0, 0, 140), font=sticker_font, anchor="mm")
             draw.text((sx, sy), sym, fill=col, font=sticker_font, anchor="mm")
@@ -324,157 +327,158 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
     download_background_image(image_prompt, "bg.jpg")
 
     img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920))
-    # Light subtle vignette so AI characters stay bright & visible!
-    overlay = Image.new("RGBA", img.size, (0, 0, 0, 55))
+    overlay = Image.new("RGBA", img.size, (0, 0, 0, 50))
     img = Image.alpha_composite(img, overlay)
     draw = ImageDraw.Draw(img)
 
-    # 4 Distinct Colors (Strictly NO Green)
+    # 6 Distinct Non-Green Color Palettes (Strictly NO Green)
     color_palettes = [
-        [(225, 29, 72), (37, 99, 235), (147, 51, 234), (234, 88, 12)],     # Rose, Royal Blue, Purple, Orange
-        [(219, 39, 119), (2, 132, 199), (124, 58, 237), (217, 119, 6)],    # Magenta, Sky Blue, Violet, Amber
-        [(220, 38, 38), (29, 78, 216), (162, 28, 175), (194, 65, 12)]      # Crimson, Cobalt, Fuchsia, Rust
+        [(225, 29, 72), (37, 99, 235), (147, 51, 234), (234, 88, 12)],      # Rose, Royal Blue, Purple, Orange
+        [(219, 39, 119), (2, 132, 199), (124, 58, 237), (217, 119, 6)],     # Magenta, Sky Blue, Violet, Amber
+        [(220, 38, 38), (29, 78, 216), (162, 28, 175), (194, 65, 12)],      # Crimson, Cobalt, Fuchsia, Rust
+        [(190, 18, 60), (67, 56, 202), (109, 40, 217), (180, 83, 9)],       # Ruby, Indigo, Deep Violet, Ochre
+        [(239, 68, 68), (14, 165, 233), (168, 85, 247), (245, 158, 11)],    # Coral Red, Cyan, Lavender, Gold
+        [(157, 23, 77), (30, 64, 175), (134, 25, 143), (154, 52, 18)]       # Berry, Navy Blue, Plum, Terracotta
     ]
     colors = random.choice(color_palettes)
     labels = ["A", "B", "C", "D"]
 
-    title_font = get_font(66, telugu=False)
-    label_font = get_font(46, telugu=False)
+    title_font = get_font(64, telugu=False)
+    label_font = get_font(44, telugu=False)
     footer_font = get_font(40, telugu=False)
 
     draw_decorative_stickers(draw)
 
     if layout_theme == "split_character_right":
-        # Characters on Left (x: 0..420), Quiz Card on Right (x: 410..1010) — just like user's Canva reference!
+        # 1. Characters on Left, Quiz Card on Right
         q_font = get_font(42, telugu=True)
         opt_font = get_font(36, telugu=True)
-
-        # Tilted/Wooden style Header on Top Right
         draw.rounded_rectangle([(430, 175), (990, 295)], radius=30, fill=(250, 204, 21, 255), outline=(120, 53, 15, 255), width=7)
         draw.text((710, 235), "QUIZ TIME!", fill=(30, 27, 75, 255), font=title_font, anchor="mm")
-
-        # Dashed White Question Box on Right
         wrapped_q = textwrap.fill(question, width=18)
         draw_dashed_rounded_rect(draw, [(420, 340), (1000, 740)], radius=35, fill=(255, 255, 255, 245), outline=(147, 51, 234, 255), width=6)
         draw.multiline_text((710, 540), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
-
-        # Compact Pill Options on Right
-        y_start = 785
         for i in range(4):
-            y1 = y_start + (i * 150)
+            y1 = 785 + (i * 150)
             y2 = y1 + 120
             draw.rounded_rectangle([(420, y1), (1000, y2)], radius=60, fill=(255, 255, 255, 248), outline=colors[i], width=6)
             draw.ellipse([(432, y1 + 10), (532, y2 - 10)], fill=colors[i])
             draw.text((482, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-            opt_text = textwrap.shorten(str(opts[i]), width=20, placeholder="...")
-            draw.text((552, (y1 + y2) // 2 + 4), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
-
-        # Bottom Left/Center CTA Banner
+            draw.text((552, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=20, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
         draw.rounded_rectangle([(130, 1490), (890, 1605)], radius=32, fill=(250, 204, 21, 255), outline=(220, 38, 38, 255), width=5)
         draw.text((510, 1547), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
     elif layout_theme == "split_character_left":
-        # Quiz Card on Left (x: 70..660), Characters on Right (x: 660..1080)
+        # 2. Quiz Card on Left, Characters on Right
         q_font = get_font(42, telugu=True)
         opt_font = get_font(36, telugu=True)
-
         draw.rounded_rectangle([(80, 175), (650, 295)], radius=30, fill=(255, 107, 0, 255), outline=(255, 255, 255, 255), width=6)
         draw.text((365, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
-
         wrapped_q = textwrap.fill(question, width=18)
         draw_dashed_rounded_rect(draw, [(75, 340), (665, 740)], radius=35, fill=(255, 255, 255, 245), outline=(37, 99, 235, 255), width=6)
         draw.multiline_text((370, 540), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
-
-        y_start = 785
         for i in range(4):
-            y1 = y_start + (i * 150)
+            y1 = 785 + (i * 150)
             y2 = y1 + 120
             draw.rounded_rectangle([(75, y1), (665, y2)], radius=60, fill=(255, 255, 255, 248), outline=colors[i], width=6)
             draw.ellipse([(87, y1 + 10), (187, y2 - 10)], fill=colors[i])
             draw.text((137, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-            opt_text = textwrap.shorten(str(opts[i]), width=20, placeholder="...")
-            draw.text((207, (y1 + y2) // 2 + 4), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
-
+            draw.text((207, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=20, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
         draw.rounded_rectangle([(150, 1490), (910, 1605)], radius=32, fill=(250, 204, 21, 255), outline=(37, 99, 235, 255), width=5)
         draw.text((530, 1547), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
-    elif layout_theme == "top_hero_scene":
-        # Top 38% shows the AI illustration clearly; Quiz starts at y=680
+    elif layout_theme in ("top_hero_grid", "floating_islands_2x2"):
+        # 3 & 4. Top 38% AI Scene Showcase + Bottom 2x2 Grid Options
         q_font = get_font(46, telugu=True)
-        opt_font = get_font(40, telugu=True)
-
         draw.rounded_rectangle([(240, 155), (840, 255)], radius=30, fill=(250, 204, 21, 245), outline=(255, 255, 255, 255), width=5)
         draw.text((540, 205), "QUIZ TIME!", fill=(20, 20, 20, 255), font=get_font(56, False), anchor="mm")
-
         wrapped_q = textwrap.fill(question, width=25)
         draw.rounded_rectangle([(100, 670), (980, 960)], radius=36, fill=(255, 255, 255, 248), outline=(234, 88, 12, 255), width=7)
         draw.multiline_text((540, 815), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
-
-        # 2x2 Grid for Options so the top artwork stays unobstructed!
-        grid_coords = [
-            (95, 1005, 520, 1185),
-            (555, 1005, 980, 1185),
-            (95, 1220, 520, 1400),
-            (555, 1220, 980, 1400)
-        ]
+        grid_coords = [(95, 1005, 520, 1185), (555, 1005, 980, 1185), (95, 1220, 520, 1400), (555, 1220, 980, 1400)]
         for i in range(4):
             x1, y1, x2, y2 = grid_coords[i]
             draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 248), outline=colors[i], width=6)
             draw.ellipse([(x1 + 14, y1 + 42), (x1 + 102, y1 + 130)], fill=colors[i])
             draw.text((x1 + 58, y1 + 86), labels[i], fill=(255, 255, 255), font=get_font(42, False), anchor="mm")
-            opt_text = textwrap.fill(str(opts[i]), width=14)
-            draw.multiline_text((x1 + 120, (y1 + y2) // 2 + 2), opt_text, fill=(20, 20, 20), font=get_font(35, True), anchor="lm", spacing=6)
-
+            draw.multiline_text((x1 + 120, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(20, 20, 20), font=get_font(35, True), anchor="lm", spacing=6)
         draw.rounded_rectangle([(160, 1470), (920, 1580)], radius=32, fill=(250, 204, 21, 255))
         draw.text((540, 1525), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
 
-    elif layout_theme == "neon_cyber_arena":
-        # Dark Glassmorphic Neon Card Style
+    elif layout_theme == "bottom_hero_top_q":
+        # 5. Question & 2x2 Options on Top, Bottom 35% AI Scene Showcase
+        q_font = get_font(46, telugu=True)
+        draw.rounded_rectangle([(240, 150), (840, 245)], radius=30, fill=(225, 29, 72, 250), outline=(255, 255, 255, 255), width=5)
+        draw.text((540, 197), "QUIZ TIME!", fill=(255, 255, 255, 255), font=get_font(54, False), anchor="mm")
+        wrapped_q = textwrap.fill(question, width=25)
+        draw.rounded_rectangle([(100, 280), (980, 560)], radius=36, fill=(255, 255, 255, 248), outline=(37, 99, 235, 255), width=7)
+        draw.multiline_text((540, 420), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
+        grid_coords = [(95, 595, 520, 765), (555, 595, 980, 765), (95, 795, 520, 965), (555, 795, 980, 965)]
+        for i in range(4):
+            x1, y1, x2, y2 = grid_coords[i]
+            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 248), outline=colors[i], width=6)
+            draw.ellipse([(x1 + 14, y1 + 38), (x1 + 98, y1 + 122)], fill=colors[i])
+            draw.text((x1 + 56, y1 + 80), labels[i], fill=(255, 255, 255), font=get_font(40, False), anchor="mm")
+            draw.multiline_text((x1 + 115, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(20, 20, 20), font=get_font(34, True), anchor="lm", spacing=6)
+        draw.rounded_rectangle([(160, 1500), (920, 1605)], radius=32, fill=(250, 204, 21, 255))
+        draw.text((540, 1552), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
+
+    elif layout_theme in ("neon_cyber_arena", "festival_lantern_glow"):
+        # 6 & 7. Dark Glassmorphic Card with Glowing Borders
         q_font = get_font(50, telugu=True)
         opt_font = get_font(44, telugu=True)
-
         draw.rounded_rectangle([(200, 175), (880, 295)], radius=45, fill=(147, 51, 234, 255), outline=(250, 204, 21, 255), width=6)
         draw.text((540, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
-
         wrapped_q = textwrap.fill(question, width=23)
         draw.rounded_rectangle([(105, 360), (975, 730)], radius=40, fill=(15, 23, 42, 235), outline=(56, 189, 248, 255), width=7)
         draw.multiline_text((540, 545), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
-
-        y_start = 795
         for i in range(4):
-            y1 = y_start + (i * 165)
+            y1 = 795 + (i * 165)
             y2 = y1 + 130
             draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(30, 41, 59, 240), outline=colors[i], width=6)
             draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
             draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-            opt_text = textwrap.shorten(str(opts[i]), width=25, placeholder="...")
-            draw.text((270, (y1 + y2) // 2 + 4), opt_text, fill=(255, 255, 255), font=opt_font, anchor="lm")
-
+            draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(255, 255, 255), font=opt_font, anchor="lm")
         draw.rounded_rectangle([(160, 1505), (920, 1620)], radius=35, fill=(56, 189, 248, 255))
         draw.text((540, 1562), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
-    else:
-        # Storybook Dashed White Card Style (Centered)
+    elif layout_theme in ("golden_royal_frame", "comic_pop_art"):
+        # 8 & 9. Double-Framed Bold Sharp-Cornered Magazine / Comic Card
         q_font = get_font(50, telugu=True)
         opt_font = get_font(44, telugu=True)
+        draw.rectangle([(210, 175), (870, 295)], fill=(250, 204, 21, 255), outline=(15, 23, 42, 255), width=8)
+        draw.text((540, 235), "QUIZ TIME!", fill=(15, 23, 42, 255), font=title_font, anchor="mm")
+        wrapped_q = textwrap.fill(question, width=23)
+        draw.rectangle([(112, 368), (982, 738)], fill=(15, 23, 42, 255))
+        draw.rectangle([(100, 356), (970, 726)], fill=(255, 255, 255, 252), outline=(225, 29, 72, 255), width=7)
+        draw.multiline_text((535, 541), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
+        for i in range(4):
+            y1 = 795 + (i * 165)
+            y2 = y1 + 128
+            draw.rectangle([(126, y1 + 8), (966, y2 + 8)], fill=(15, 23, 42, 255))
+            draw.rectangle([(118, y1), (958, y2)], fill=(255, 255, 255, 252), outline=colors[i], width=6)
+            draw.rectangle([(118, y1), (225, y2)], fill=colors[i])
+            draw.text((171, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            draw.text((255, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(15, 23, 42), font=opt_font, anchor="lm")
+        draw.rectangle([(160, 1505), (920, 1615)], fill=(225, 29, 72, 255), outline=(255, 255, 255, 255), width=6)
+        draw.text((540, 1560), "Comment your answer!", fill=(255, 255, 255, 255), font=footer_font, anchor="mm")
 
+    else:
+        # 10, 11, 12. Storybook Dashed / Pastel / Chalkboard Centered Pill Card
+        q_font = get_font(50, telugu=True)
+        opt_font = get_font(44, telugu=True)
         draw.rounded_rectangle([(200, 175), (880, 295)], radius=35, fill=(225, 29, 72, 255), outline=(255, 255, 255, 255), width=6)
         draw.text((540, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
-
         wrapped_q = textwrap.fill(question, width=23)
         draw_dashed_rounded_rect(draw, [(105, 360), (975, 730)], radius=40, fill=(255, 255, 255, 248), outline=(147, 51, 234, 255), width=7)
         draw.multiline_text((540, 545), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
-
-        y_start = 795
         for i in range(4):
-            y1 = y_start + (i * 165)
+            y1 = 795 + (i * 165)
             y2 = y1 + 130
             draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(255, 255, 255, 248), outline=colors[i], width=6)
             draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
             draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-            opt_text = textwrap.shorten(str(opts[i]), width=25, placeholder="...")
-            draw.text((270, (y1 + y2) // 2 + 4), opt_text, fill=(20, 20, 20), font=opt_font, anchor="lm")
-
+            draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
         draw.rounded_rectangle([(160, 1505), (920, 1620)], radius=35, fill=(250, 204, 21, 255), outline=(225, 29, 72, 255), width=5)
         draw.text((540, 1562), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
@@ -547,13 +551,14 @@ def delete_github_release(release_id, tag_name):
 def post_to_instagram(video_url, caption):
     base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
 
+    # SS_PERFORMANCE: Uploads as Trial Reel first, then auto-shares to everyone & main grid if it performs well!
     container_res = requests.post(
         f"{base_url}/media",
         data={
             "media_type": "REELS",
             "video_url": video_url,
             "caption": caption,
-            "trial_params": json.dumps({"graduation_strategy": "MANUAL"}),
+            "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
             "access_token": IG_ACCESS_TOKEN
         }
     ).json()
@@ -607,18 +612,40 @@ def main():
             str(row["D"]).strip()
         ]
 
-        # Pick a completely different layout design for each question
+        # 12 Layout Themes x 10 Art Styles = 120+ Unique Visual Combinations
         layouts = [
             "split_character_right",
             "split_character_left",
-            "top_hero_scene",
+            "top_hero_grid",
+            "bottom_hero_top_q",
             "neon_cyber_arena",
-            "storybook_3d_world"
+            "storybook_dashed",
+            "golden_royal_frame",
+            "comic_pop_art",
+            "glass_minimalist",
+            "chalkboard_classroom",
+            "floating_islands_2x2",
+            "festival_lantern_glow"
         ]
-        chosen_layout = layouts[current_idx % len(layouts)]
+        art_styles = [
+            "3D Pixar Disney Animation Style",
+            "Vibrant Watercolor & Ink Storybook Art",
+            "3D Claymation Cute Miniature World",
+            "Retro Comic Book Pop-Art Illustration",
+            "Origami & Layered Paper Cutout 3D Art",
+            "Cyberpunk Neon Glowing 3D Studio",
+            "Studio Ghibli Hand-Painted Anime Scenery",
+            "Low-Poly Geometric 3D Digital Art",
+            "Golden Royal Oil Painting Fantasy",
+            "Soft Pastel Dreamy Vector Illustration"
+        ]
 
-        # 1. Get AI Category, Layout-Aware Image Prompt, Caption & Hashtags
-        meta = get_ai_metadata(question, opts, chosen_layout)
+        chosen_layout = layouts[current_idx % len(layouts)]
+        # Offset art_style index so layout + art_style never repeat together across 100+ questions
+        chosen_style = art_styles[(current_idx + (current_idx // len(layouts))) % len(art_styles)]
+
+        # 1. Get AI Category, Layout & Art-Style Aware Image Prompt, Caption & Hashtags
+        meta = get_ai_metadata(question, opts, chosen_layout, chosen_style)
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
         # 2. Generate Unique Multi-Layout Design Image
@@ -638,7 +665,7 @@ def main():
         bg_music_path = generate_unique_bg_music()
         create_video(bg_music_path=bg_music_path)
 
-        # 4. Upload Video & Post to Instagram as Trial Reel
+        # 4. Upload Video & Post to Instagram as Auto-Graduating Trial Reel
         video_url, release_id, tag_name = upload_to_github_release()
         try:
             post_to_instagram(video_url, full_caption)
@@ -652,9 +679,10 @@ def main():
 
         remaining = total_rows - new_idx
         msg = (
-            "✅ Quiz Times Trial Reel విజయవంతంగా అప్‌లోడ్ అయింది!\n"
+            "✅ Quiz Times Trial Reel (Auto-Share Enabled) అప్‌లోడ్ అయింది!\n"
             f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
-            f"🎨 డిజైన్ స్టైల్: {chosen_layout}\n"
+            f"🎨 లేఅవుట్: {chosen_layout}\n"
+            f"🖌️ ఆర్ట్ స్టైల్: {chosen_style}\n"
             f"🏷️ కేటగిరీ: {meta['category']}\n"
             f"📊 మిగిలి ఉన్న ప్రశ్నలు: {remaining}"
         )
