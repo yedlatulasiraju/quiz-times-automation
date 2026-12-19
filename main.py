@@ -350,7 +350,6 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
     draw_decorative_stickers(draw)
 
     if layout_theme == "split_character_right":
-        # 1. Characters on Left, Quiz Card on Right
         q_font = get_font(42, telugu=True)
         opt_font = get_font(36, telugu=True)
         draw.rounded_rectangle([(430, 175), (990, 295)], radius=30, fill=(250, 204, 21, 255), outline=(120, 53, 15, 255), width=7)
@@ -369,7 +368,6 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.text((510, 1547), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
     elif layout_theme == "split_character_left":
-        # 2. Quiz Card on Left, Characters on Right
         q_font = get_font(42, telugu=True)
         opt_font = get_font(36, telugu=True)
         draw.rounded_rectangle([(80, 175), (650, 295)], radius=30, fill=(255, 107, 0, 255), outline=(255, 255, 255, 255), width=6)
@@ -388,7 +386,6 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.text((530, 1547), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
     elif layout_theme in ("top_hero_grid", "floating_islands_2x2"):
-        # 3 & 4. Top 38% AI Scene Showcase + Bottom 2x2 Grid Options
         q_font = get_font(46, telugu=True)
         draw.rounded_rectangle([(240, 155), (840, 255)], radius=30, fill=(250, 204, 21, 245), outline=(255, 255, 255, 255), width=5)
         draw.text((540, 205), "QUIZ TIME!", fill=(20, 20, 20, 255), font=get_font(56, False), anchor="mm")
@@ -406,7 +403,6 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.text((540, 1525), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
 
     elif layout_theme == "bottom_hero_top_q":
-        # 5. Question & 2x2 Options on Top, Bottom 35% AI Scene Showcase
         q_font = get_font(46, telugu=True)
         draw.rounded_rectangle([(240, 150), (840, 245)], radius=30, fill=(225, 29, 72, 250), outline=(255, 255, 255, 255), width=5)
         draw.text((540, 197), "QUIZ TIME!", fill=(255, 255, 255, 255), font=get_font(54, False), anchor="mm")
@@ -424,7 +420,6 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.text((540, 1552), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
 
     elif layout_theme in ("neon_cyber_arena", "festival_lantern_glow"):
-        # 6 & 7. Dark Glassmorphic Card with Glowing Borders
         q_font = get_font(50, telugu=True)
         opt_font = get_font(44, telugu=True)
         draw.rounded_rectangle([(200, 175), (880, 295)], radius=45, fill=(147, 51, 234, 255), outline=(250, 204, 21, 255), width=6)
@@ -443,7 +438,6 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.text((540, 1562), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
     elif layout_theme in ("golden_royal_frame", "comic_pop_art"):
-        # 8 & 9. Double-Framed Bold Sharp-Cornered Magazine / Comic Card
         q_font = get_font(50, telugu=True)
         opt_font = get_font(44, telugu=True)
         draw.rectangle([(210, 175), (870, 295)], fill=(250, 204, 21, 255), outline=(15, 23, 42, 255), width=8)
@@ -464,7 +458,6 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.text((540, 1560), "Comment your answer!", fill=(255, 255, 255, 255), font=footer_font, anchor="mm")
 
     else:
-        # 10, 11, 12. Storybook Dashed / Pastel / Chalkboard Centered Pill Card
         q_font = get_font(50, telugu=True)
         opt_font = get_font(44, telugu=True)
         draw.rounded_rectangle([(200, 175), (880, 295)], radius=35, fill=(225, 29, 72, 255), outline=(255, 255, 255, 255), width=6)
@@ -513,7 +506,20 @@ def create_video(image_path="quiz_card.png", audio_path="voice.mp3", bg_music_pa
     subprocess.run(cmd, check=True)
 
 
-def upload_to_github_release(video_path="final_reel.mp4"):
+def upload_asset_to_release(release_id, file_path, content_type):
+    upload_url = f"https://uploads.github.com/repos/{GITHUB_REPOSITORY}/releases/{release_id}/assets?name={os.path.basename(file_path)}"
+    with open(file_path, "rb") as f:
+        asset_res = requests.post(
+            upload_url,
+            headers={"Authorization": f"token {GITHUB_TOKEN}", "Content-Type": content_type},
+            data=f.read()
+        ).json()
+    if "browser_download_url" not in asset_res:
+        raise Exception(f"GitHub Release asset upload failed for {file_path}: {asset_res}")
+    return asset_res["browser_download_url"]
+
+
+def upload_media_to_github_release(video_path="final_reel.mp4", cover_path="quiz_card.png"):
     headers = {"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github.v3+json"}
     tag_name = f"temp-reel-{int(time.time())}"
     rel_url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases"
@@ -523,21 +529,10 @@ def upload_to_github_release(video_path="final_reel.mp4"):
         raise Exception(f"GitHub Release creation failed: {rel_res}")
 
     release_id = rel_res["id"]
-    upload_url = rel_res["upload_url"].split("{")[0] + f"?name={video_path}"
-
-    with open(video_path, "rb") as f:
-        asset_res = requests.post(
-            upload_url,
-            headers={"Authorization": f"token {GITHUB_TOKEN}", "Content-Type": "video/mp4"},
-            data=f.read()
-        ).json()
-
-    if "browser_download_url" not in asset_res:
-        raise Exception(f"GitHub Release asset upload failed: {asset_res}")
-
-    download_url = asset_res["browser_download_url"]
+    video_url = upload_asset_to_release(release_id, video_path, "video/mp4")
+    cover_url = upload_asset_to_release(release_id, cover_path, "image/png")
     time.sleep(5)
-    return download_url, release_id, tag_name
+    return video_url, cover_url, release_id, tag_name
 
 
 def delete_github_release(release_id, tag_name):
@@ -548,20 +543,45 @@ def delete_github_release(release_id, tag_name):
     requests.delete(f"https://api.github.com/repos/{GITHUB_REPOSITORY}/git/refs/tags/{tag_name}", headers=headers)
 
 
-def post_to_instagram(video_url, caption):
+def post_to_instagram(video_url, cover_url, caption):
     base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
 
-    # SS_PERFORMANCE: Uploads as Trial Reel first, then auto-shares to everyone & main grid if it performs well!
-    container_res = requests.post(
-        f"{base_url}/media",
-        data={
+    # Major Telugu Cities Location IDs for targeted regional reach
+    telugu_locations = [
+        ("Hyderabad, Telangana", "106012656104673"),
+        ("Vijayawada, Andhra Pradesh", "108152382545724"),
+        ("Visakhapatnam, Andhra Pradesh", "103116413060718"),
+        ("Warangal, Telangana", "112036455480259"),
+        ("Tirupati, Andhra Pradesh", "108475285845791"),
+        ("Guntur, Andhra Pradesh", "104008652968274")
+    ]
+    chosen_city, chosen_loc_id = random.choice(telugu_locations)
+
+    payload = {
+        "media_type": "REELS",
+        "video_url": video_url,
+        "cover_url": cover_url,
+        "caption": caption,
+        "location_id": chosen_loc_id,
+        "audio_name": "Quiz Times Telugu Challenge",
+        "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
+        "access_token": IG_ACCESS_TOKEN
+    }
+
+    container_res = requests.post(f"{base_url}/media", data=payload).json()
+
+    # Safe Fallback: If location_id or audio_name causes an API rejection, retry cleanly without optional tags
+    if "id" not in container_res:
+        print(f"Primary container request warning ({container_res}), retrying with core parameters...")
+        chosen_city = "Default (No Location Tag)"
+        fallback_payload = {
             "media_type": "REELS",
             "video_url": video_url,
             "caption": caption,
             "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
             "access_token": IG_ACCESS_TOKEN
         }
-    ).json()
+        container_res = requests.post(f"{base_url}/media", data=fallback_payload).json()
 
     if "id" not in container_res:
         raise Exception(f"Container creation failed: {container_res}")
@@ -587,6 +607,8 @@ def post_to_instagram(video_url, caption):
 
     if "id" not in pub_res:
         raise Exception(f"Publish failed: {pub_res}")
+
+    return chosen_city
 
 
 def main():
@@ -641,7 +663,6 @@ def main():
         ]
 
         chosen_layout = layouts[current_idx % len(layouts)]
-        # Offset art_style index so layout + art_style never repeat together across 100+ questions
         chosen_style = art_styles[(current_idx + (current_idx // len(layouts))) % len(art_styles)]
 
         # 1. Get AI Category, Layout & Art-Style Aware Image Prompt, Caption & Hashtags
@@ -665,10 +686,10 @@ def main():
         bg_music_path = generate_unique_bg_music()
         create_video(bg_music_path=bg_music_path)
 
-        # 4. Upload Video & Post to Instagram as Auto-Graduating Trial Reel
-        video_url, release_id, tag_name = upload_to_github_release()
+        # 4. Upload Video & Cover Image to GitHub Release, then Post with Reach Boosters
+        video_url, cover_url, release_id, tag_name = upload_media_to_github_release()
         try:
-            post_to_instagram(video_url, full_caption)
+            tagged_city = post_to_instagram(video_url, cover_url, full_caption)
         finally:
             delete_github_release(release_id, tag_name)
 
@@ -679,8 +700,9 @@ def main():
 
         remaining = total_rows - new_idx
         msg = (
-            "✅ Quiz Times Trial Reel (Auto-Share Enabled) అప్‌లోడ్ అయింది!\n"
+            "✅ Quiz Times Trial Reel (Reach Boosters Active) అప్‌లోడ్ అయింది!\n"
             f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
+            f"📍 లొకేషన్: {tagged_city}\n"
             f"🎨 లేఅవుట్: {chosen_layout}\n"
             f"🖌️ ఆర్ట్ స్టైల్: {chosen_style}\n"
             f"🏷️ కేటగిరీ: {meta['category']}\n"
