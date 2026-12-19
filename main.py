@@ -374,7 +374,8 @@ def download_background_image(image_prompt, output_path="bg.jpg"):
                 with open(output_path, "wb") as f:
                     f.write(bg_res.content)
                 Image.open(output_path).verify()
-                return
+                print("Background image generated via Tier 1: Pollinations.ai")
+                return "Pollinations.ai"
         except Exception:
             pass
         time.sleep(2)
@@ -394,7 +395,8 @@ def download_background_image(image_prompt, output_path="bg.jpg"):
                     with open(output_path, "wb") as f:
                         f.write(base64.b64decode(img_b64))
                     Image.open(output_path).verify()
-                    return
+                    print("Background image generated via Tier 2: Cloudflare Flux")
+                    return "Cloudflare Flux"
         except Exception:
             pass
 
@@ -411,11 +413,14 @@ def download_background_image(image_prompt, output_path="bg.jpg"):
                 with open(output_path, "wb") as f:
                     f.write(hf_res.content)
                 Image.open(output_path).verify()
-                return
+                print("Background image generated via Tier 3: HuggingFace Flux")
+                return "HuggingFace Flux"
         except Exception:
             pass
 
     generate_gradient_fallback(output_path)
+    print("Background image generated via Fallback: Gradient Background")
+    return "Gradient Fallback"
 
 
 def draw_dashed_rounded_rect(draw, box, radius, fill, outline, width=6, dash_len=22, gap_len=14):
@@ -442,7 +447,7 @@ def draw_decorative_stickers(draw):
 
 
 def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="quiz_card.png"):
-    download_background_image(image_prompt, "bg.jpg")
+    bg_provider = download_background_image(image_prompt, "bg.jpg")
 
     img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920))
     overlay = Image.new("RGBA", img.size, (0, 0, 0, 50))
@@ -594,6 +599,7 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.text((540, 1562), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
     img.convert("RGB").save(output_path)
+    return bg_provider
 
 
 async def generate_voice(text, out_audio="voice.mp3"):
@@ -853,8 +859,8 @@ def main():
         meta = get_ai_metadata(question, opts, chosen_layout, chosen_style)
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
-        # 2. Generate Unique Multi-Layout Design Image
-        create_quiz_image(question, opts, meta["image_prompt"], chosen_layout)
+        # 2. Generate Unique Multi-Layout Design Image & Track Image Provider
+        bg_provider = create_quiz_image(question, opts, meta["image_prompt"], chosen_layout)
 
         # 3. Generate Telugu Voice & Distinct Multi-Track BG Music per Reel
         voice_text = (
@@ -887,6 +893,7 @@ def main():
             "✅ Quiz Times Trial Reel అప్‌లోడ్ అయింది!\n"
             f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
             f"🤖 క్యాప్షన్ AI: {meta.get('ai_provider', 'AI')}\n"
+            f"🖼️ ఇమేజ్ AI: {bg_provider}\n"
             f"📍 సెట్టింగ్స్: {applied_mode}\n"
             f"🎵 మ్యూజిక్ స్టైల్: {music_style_name}\n"
             f"🎨 లేఅవుట్: {chosen_layout}\n"
