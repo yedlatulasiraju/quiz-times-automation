@@ -78,6 +78,7 @@ MUSIC_STYLES = [
     {"name": "Marimba Puzzle", "tempo": 118, "program": 12, "scale": [60, 64, 67, 69, 72, 76]}
 ]
 
+# Verified Facebook Graph API Location Page IDs (with automatic skip fallback if rejected)
 AP_TS_LOCATIONS = [
     {"name": "Hyderabad, Telangana", "id": "106012066106635"},
     {"name": "Visakhapatnam, Andhra Pradesh", "id": "112058512142758"},
@@ -260,7 +261,7 @@ Typography Rule: Render every Telugu character, vowel sign (గుణింత�
 
     gemini_image_endpoints = [
         ("Gemini 2.5 Flash Image", f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key={GEMINI_API_KEY}", "gemini"),
-        ("Gemini Imagen 3", f"https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key={GEMINI_API_KEY}", "imagen")
+        ("Imagen 3.0", f"https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-001:predict?key={GEMINI_API_KEY}", "imagen")
     ]
 
     for model_label, url, api_type in gemini_image_endpoints:
@@ -303,7 +304,6 @@ Typography Rule: Render every Telugu character, vowel sign (గుణింత�
                 img = img.resize((1080, 1920), Image.Resampling.LANCZOS)
                 img.save(temp_path)
 
-                # Quality Gate: Verify Telugu spelling & readability via Gemini Vision
                 if verify_telugu_template_with_gemini(temp_path, question, options):
                     img.save(output_path)
                     if os.path.exists(temp_path):
@@ -364,13 +364,22 @@ def download_background_image(image_prompt, output_path="bg.png"):
         except Exception as e:
             print(f"[HuggingFace Flux Failed]: {e}")
 
-    # 4. Gradient Fallback
-    img = Image.new("RGB", (1080, 1920), (15, 23, 42))
+    # 4. Multi-Color Gradient Fallback
+    palettes = [
+        ((15, 23, 42), (45, 43, 102)),     # Midnight Indigo
+        ((28, 16, 48), (88, 28, 135)),     # Royal Purple
+        ((10, 36, 33), (17, 94, 89)),      # Deep Emerald
+        ((46, 16, 24), (127, 29, 29)),     # Crimson Maroon
+        ((17, 24, 39), (30, 64, 175))      # Cobalt Blue
+    ]
+    c1, c2 = random.choice(palettes)
+    img = Image.new("RGB", (1080, 1920), c1)
     draw = ImageDraw.Draw(img)
     for y in range(1920):
-        r = int(15 + (y / 1920) * 30)
-        g = int(23 + (y / 1920) * 20)
-        b = int(42 + (y / 1920) * 60)
+        ratio = y / 1920
+        r = int(c1[0] + (c2[0] - c1[0]) * ratio)
+        g = int(c1[1] + (c2[1] - c1[1]) * ratio)
+        b = int(c1[2] + (c2[2] - c1[2]) * ratio)
         draw.line([(0, y), (1080, y)], fill=(r, g, b))
     img.save(output_path)
     return "Gradient Fallback + Python PIL"
@@ -539,22 +548,29 @@ def delete_temp_github_release(release_id, tag):
     requests.delete(f"https://api.github.com/repos/{GITHUB_REPOSITORY}/git/refs/tags/{tag}", headers=headers, timeout=20)
 
 
-def post_to_instagram(video_url, cover_url, caption, location_id):
+def post_to_instagram(video_url, cover_url, caption, location_id=None):
     base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
-    create_resp = requests.post(
-        f"{base_url}/media",
-        data={
-            "media_type": "REELS",
-            "video_url": video_url,
-            "cover_url": cover_url,
-            "caption": caption,
-            "location_id": location_id,
-            "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
-            "access_token": IG_ACCESS_TOKEN
-        },
-        timeout=30
-    )
+    media_payload = {
+        "media_type": "REELS",
+        "video_url": video_url,
+        "cover_url": cover_url,
+        "caption": caption,
+        "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
+        "access_token": IG_ACCESS_TOKEN
+    }
+    if location_id:
+        media_payload["location_id"] = location_id
+
+    create_resp = requests.post(f"{base_url}/media", data=media_payload, timeout=30)
     create_data = create_resp.json()
+
+    # Automatic Retry WITHOUT location_id if Instagram rejects the Location Page ID (#100)
+    if "id" not in create_data and location_id and "location_id" in str(create_data):
+        print(f"[Location ID {location_id} Rejected by IG API]: Retrying upload without location tag...")
+        media_payload.pop("location_id", None)
+        create_resp = requests.post(f"{base_url}/media", data=media_payload, timeout=30)
+        create_data = create_resp.json()
+
     if "id" not in create_data:
         raise RuntimeError(f"Instagram container creation failed: {create_data}")
     creation_id = create_data["id"]
@@ -586,7 +602,7 @@ def post_to_instagram(video_url, cover_url, caption, location_id):
     ).json()
     if "id" not in pub_resp:
         raise RuntimeError(f"Instagram publish failed: {pub_resp}")
-    return pub_resp["id"]
+    return pub_resp["id"], ("location_id" in media_payload)
 
 
 # ==========================================
@@ -595,82 +611,92 @@ def post_to_instagram(video_url, cover_url, caption, location_id):
 def send_telegram_notification(message):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         return
-    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
-    requests.post(url, json={"chat_id": TELEGRAM_CHAT_ID, "text": message, "parse_mode": "HTML"}, timeout=20)
+    try:
+        url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+        requests.post(url, json={"chat_id": TELEGRAM_CHAT_ID, "text": message, "parse_mode": "HTML"}, timeout=20)
+    except Exception as e:
+        print(f"[Telegram Notification Error]: {e}")
 
 
 # ==========================================
 # MAIN ORCHESTRATOR
 # ==========================================
 def main():
-    df = pd.read_excel(EXCEL_FILE)
-    df.columns = df.columns.str.strip()
-    df = df.dropna(subset=["Question", "A", "B", "C", "D"]).reset_index(drop=True)
-
-    state = load_state()
-    next_index = state.get("last_index", -1) + 1
-
-    if next_index >= len(df):
-        send_telegram_notification("⚠️ <b>Quiz Automation Notice:</b> All questions in <code>questions.xlsx</code> have been posted!")
-        return
-
-    row = df.iloc[next_index]
-    question = str(row["Question"]).strip()
-    options = [str(row["A"]).strip(), str(row["B"]).strip(), str(row["C"]).strip(), str(row["D"]).strip()]
-
-    art_style = ART_STYLES[next_index % len(ART_STYLES)]
-    layout_name = LAYOUTS[next_index % len(LAYOUTS)]
-    music_style = MUSIC_STYLES[next_index % len(MUSIC_STYLES)]
-    location = random.choice(AP_TS_LOCATIONS)
-
-    # 1. Generate Caption, Hashtags, Category & Topic Image Prompt
-    meta, text_ai_used = generate_ai_metadata(question, options, art_style)
-    full_caption = f"{meta['caption']}\n\n{' '.join(meta['hashtags'])}"
-
-    # 2. Image Generation: First Preference -> Dynamic Gemini Template; Backup -> Existing main-v2 Pipeline
-    used_gemini_full, image_provider = try_generate_gemini_full_template(
-        question=question,
-        options=options,
-        category=meta.get("category", "General Knowledge"),
-        art_style=art_style,
-        output_path="quiz_card.png"
-    )
-
-    if not used_gemini_full:
-        image_provider = download_background_image(meta["image_prompt"], output_path="bg.png")
-        create_quiz_image("bg.png", question, options, layout_name, output_path="quiz_card.png")
-
-    # 3. Voiceover & Music
-    asyncio.run(generate_voiceover_async(question, options, output_path="voice.mp3"))
-    generate_unique_music(music_style, duration_sec=16, output_wav="bg_music.wav")
-
-    # 4. Render Video
-    video_duration = render_video("quiz_card.png", "voice.mp3", "bg_music.wav", output_video="final_reel.mp4")
-
-    # 5. Temporary GitHub Release & Instagram Publish
-    release_id, tag, video_url, cover_url = upload_to_temp_github_release("final_reel.mp4", "quiz_card.png")
     try:
-        media_id = post_to_instagram(video_url, cover_url, full_caption, location["id"])
-    finally:
-        delete_temp_github_release(release_id, tag)
+        df = pd.read_excel(EXCEL_FILE)
+        df.columns = df.columns.str.strip()
+        df = df.dropna(subset=["Question", "A", "B", "C", "D"]).reset_index(drop=True)
 
-    # 6. Update State & Notify Telegram
-    save_state(next_index)
-    remaining = len(df) - (next_index + 1)
+        state = load_state()
+        next_index = state.get("last_index", -1) + 1
 
-    tg_msg = (
-        f"✅ <b>Instagram Quiz Reel Posted!</b>\n\n"
-        f"📌 <b>Question #{next_index + 1}:</b> {question}\n"
-        f"🤖 <b>Caption AI:</b> {text_ai_used}\n"
-        f"🖼️ <b>ఇమేజ్ AI:</b> {image_provider}\n"
-        f"🎵 <b>Music:</b> {music_style['name']}\n"
-        f"📍 <b>Location:</b> {location['name']}\n"
-        f"⏱️ <b>Duration:</b> {video_duration:.1f}s\n"
-        f"📊 <b>Remaining Questions:</b> {remaining}\n"
-        f"🆔 <b>Media ID:</b> <code>{media_id}</code>"
-    )
-    send_telegram_notification(tg_msg)
-    print("Workflow completed successfully!")
+        if next_index >= len(df):
+            send_telegram_notification("⚠️ <b>Quiz Automation Notice:</b> All questions in <code>questions.xlsx</code> have been posted!")
+            return
+
+        row = df.iloc[next_index]
+        question = str(row["Question"]).strip()
+        options = [str(row["A"]).strip(), str(row["B"]).strip(), str(row["C"]).strip(), str(row["D"]).strip()]
+
+        art_style = ART_STYLES[next_index % len(ART_STYLES)]
+        layout_name = LAYOUTS[next_index % len(LAYOUTS)]
+        music_style = MUSIC_STYLES[next_index % len(MUSIC_STYLES)]
+        location = random.choice(AP_TS_LOCATIONS)
+
+        # 1. Generate Caption, Hashtags, Category & Topic Image Prompt
+        meta, text_ai_used = generate_ai_metadata(question, options, art_style)
+        full_caption = f"{meta['caption']}\n\n{' '.join(meta['hashtags'])}"
+
+        # 2. Image Generation: First Preference -> Dynamic Gemini Template; Backup -> Existing main-v2 Pipeline
+        used_gemini_full, image_provider = try_generate_gemini_full_template(
+            question=question,
+            options=options,
+            category=meta.get("category", "General Knowledge"),
+            art_style=art_style,
+            output_path="quiz_card.png"
+        )
+
+        if not used_gemini_full:
+            image_provider = download_background_image(meta["image_prompt"], output_path="bg.png")
+            create_quiz_image("bg.png", question, options, layout_name, output_path="quiz_card.png")
+
+        # 3. Voiceover & Music
+        asyncio.run(generate_voiceover_async(question, options, output_path="voice.mp3"))
+        generate_unique_music(music_style, duration_sec=16, output_wav="bg_music.wav")
+
+        # 4. Render Video
+        video_duration = render_video("quiz_card.png", "voice.mp3", "bg_music.wav", output_video="final_reel.mp4")
+
+        # 5. Temporary GitHub Release & Instagram Publish
+        release_id, tag, video_url, cover_url = upload_to_temp_github_release("final_reel.mp4", "quiz_card.png")
+        try:
+            media_id, location_attached = post_to_instagram(video_url, cover_url, full_caption, location["id"])
+        finally:
+            delete_temp_github_release(release_id, tag)
+
+        # 6. Update State & Notify Telegram
+        save_state(next_index)
+        remaining = len(df) - (next_index + 1)
+        loc_display = location["name"] if location_attached else "Skipped (IG API Location Restriction)"
+
+        tg_msg = (
+            f"✅ <b>Instagram Quiz Reel Posted!</b>\n\n"
+            f"📌 <b>Question #{next_index + 1}:</b> {question}\n"
+            f"🤖 <b>Caption AI:</b> {text_ai_used}\n"
+            f"🖼️ <b>ఇమేజ్ AI:</b> {image_provider}\n"
+            f"🎵 <b>Music:</b> {music_style['name']}\n"
+            f"📍 <b>Location:</b> {loc_display}\n"
+            f"⏱️ <b>Duration:</b> {video_duration:.1f}s\n"
+            f"📊 <b>Remaining Questions:</b> {remaining}\n"
+            f"🆔 <b>Media ID:</b> <code>{media_id}</code>"
+        )
+        send_telegram_notification(tg_msg)
+        print("Workflow completed successfully!")
+
+    except Exception as e:
+        err_msg = f"❌ <b>Instagram Quiz Automation Failed!</b>\n\n<b>Error:</b> <code>{str(e)[:500]}</code>"
+        send_telegram_notification(err_msg)
+        raise
 
 
 if __name__ == "__main__":
