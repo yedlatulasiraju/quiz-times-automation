@@ -1,3 +1,4 @@
+```python
 import os
 import json
 import time
@@ -25,7 +26,6 @@ TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY")
-TEST_MODE = os.getenv("TEST_MODE", "false").strip().lower() in ("true", "1", "yes")
 
 EXCEL_FILE = "questions.xlsx"
 STATE_FILE = "state.json"
@@ -39,24 +39,6 @@ def send_telegram(message):
         requests.post(url, json={"chat_id": TELEGRAM_CHAT_ID, "text": message}, timeout=15)
     except Exception as e:
         print(f"Telegram Error: {e}")
-
-
-def send_telegram_video(video_path, caption=""):
-    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
-        return
-    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendVideo"
-    try:
-        with open(video_path, "rb") as vf:
-            res = requests.post(
-                url,
-                data={"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024]},
-                files={"video": vf},
-                timeout=60
-            )
-            if res.status_code != 200:
-                print(f"Telegram sendVideo HTTP {res.status_code}: {res.text[:200]}")
-    except Exception as e:
-        print(f"Telegram sendVideo Error: {e}")
 
 
 def get_font(size, telugu=False):
@@ -260,33 +242,33 @@ def parse_clean_json(raw_text):
     return json.loads(cleaned)
 
 
-def get_ai_metadata(question, opts):
-    """
-    AI స్వయంగా ప్రశ్నలోని అంశాన్ని (Topic) విశ్లేషించి, దానికి సరిపోయే డిజైన్ స్టైల్, 
-    రంగులు, లేఅవుట్ మరియు బ్యాక్‌గ్రౌండ్ ప్రాంప్ట్‌ను నిర్ణయిస్తుంది.
-    """
+def get_ai_metadata(question, opts, layout_theme, art_style):
+    composition_hint = {
+        "split_character_right": "Place cute 3D Pixar-style Indian school kids thinking with hand on chin on the LEFT side of the vertical frame, leaving the right side slightly cleaner for text cards.",
+        "split_character_left": "Place a cute 3D cartoon professor or curious kids looking up with question marks on the RIGHT side of the vertical frame, leaving the left side slightly cleaner for text cards.",
+        "top_hero_grid": "Place a vibrant central illustration of the question topic in the TOP 35% of the vertical frame, with soft glowing bokeh and a subtle blank frame area below.",
+        "bottom_hero_top_q": "Place a vibrant detailed illustration of the question topic in the BOTTOM 35% of the vertical frame, with bright sky and a subtle blank frame area above.",
+        "neon_cyber_arena": "Futuristic 3D quiz game show studio background with glowing spotlights and floating 3D question marks, deep royal blue and gold colors, with a clean dark center frame.",
+        "storybook_dashed": "Bright colorful fantasy storybook landscape with floating glowing lightbulbs and colorful question marks around the borders, keeping the center clean.",
+        "golden_royal_frame": "Luxurious royal palace museum backdrop with warm golden dust particles, ornate cultural pillars around the borders, and a clean dark center frame.",
+        "comic_pop_art": "Vibrant retro comic pop-art sunburst background with halftone dots, dynamic action stars around the edges, and a clean center space.",
+        "glass_minimalist": "Dreamy pastel aurora gradient sky with soft glowing floating glass spheres and gentle light rays.",
+        "chalkboard_classroom": "Charming animated classroom blackboard background with cute chalk doodles of stars, rockets, globes, and lightbulbs around the edges.",
+        "floating_islands_2x2": "Magical floating sky islands in a bright sunset sky with waterfalls and glowing crystals around the top and bottom.",
+        "festival_lantern_glow": "Warm festive evening sky filled with glowing golden floating lanterns, sparkles, and rich twilight colors around the borders."
+    }.get(layout_theme, "Vivid colorful vertical background illustration related to the topic.")
+
     prompt = f"""
-    You are an expert Telugu Instagram Graphic Designer & Content Creator for "Quiz Times".
-    Analyze this Telugu MCQ question and decide the BEST visual template design, layout, and color scheme that matches the exact topic of the question:
+    You are an expert Telugu Instagram content creator for a viral quiz page called "Quiz Times".
+    Analyze this Telugu MCQ question:
     Question: {question}
     Options: A) {opts[0]}, B) {opts[1]}, C) {opts[2]}, D) {opts[3]}
 
-    Choose the most suitable "design_style" from this list based on the question's topic:
-    - "royal_heritage" (Best for History, Culture, Temples, States, Traditions, Kings)
-    - "neon_cyber_space" (Best for Science, Space, Technology, Physics, Future)
-    - "top_hero_showcase" (Best when a prominent visual object/landmark/animal/person should be showcased at the top 35% of the screen, with a 2x2 option grid below)
-    - "bottom_hero_showcase" (Best when the question is at the top and a rich scenic illustration like Geography, Rivers, Mountains, Nature is at the bottom 35%)
-    - "comic_pop_arena" (Best for Sports, Movies, Entertainment, Pop Culture, Records)
-    - "storybook_classroom" (Best for Literature, Language, Kids, General Knowledge, Fun Facts)
-
-    Return ONLY a valid JSON object with these exact 7 keys:
-    1. "category": Subject category in English (e.g., History, Culture, Science, Geography, Sports, GK).
-    2. "design_style": One exact string from the 6 styles above that fits the question topic best.
-    3. "theme_accent_hex": A vibrant hex color code matching the topic mood (e.g., "#F5D061" royal gold for heritage, "#38BDF8" cyan for space/water, "#F43F5E" crimson for sports/energy, "#A855F7" purple for mystery, "#F97316" saffron for culture).
-    4. "card_bg_hex": A deep contrasting dark hex color code for the text card so white Telugu text pops clearly (e.g., "#121C24", "#0F172A", "#1E1B4B", "#27131A", "#06241E").
-    5. "image_prompt": "Detailed vertical illustration matching the exact subject of the question ({question}). Place iconic topic visuals according to the chosen design_style layout (e.g., for royal_heritage: intricate cultural monuments, temples, and motifs along the outer corners and borders; for top_hero_showcase: central hero subject in the top 35%; for bottom_hero_showcase: rich scenic landscape in the bottom 35%; for neon_cyber_space: glowing futuristic sci-fi elements around edges). Rich atmospheric lighting, high detail, strictly NO text, NO letters, NO numbers, NO words."
-    6. "caption": Write a highly engaging, catchy Instagram Reels caption in natural conversational Telugu (2-3 short lines). Start with an attention-grabbing hook/challenge, ask viewers to comment A, B, C, or D below and tag a smart friend. Use expressive emojis. Do NOT reveal the correct answer!
-    7. "hashtags": A string of 6 viral Telugu and English quiz hashtags tailored to the category (3 Telugu hashtags + 3 English hashtags).
+    Return ONLY a valid JSON object with these exact 4 keys:
+    1. "category": The subject category in English (e.g., Science, Geography, History, Sports, GK).
+    2. "image_prompt": "Art Style: {art_style}. Composition: {composition_hint} Subject: Create a rich, culturally and contextually accurate vertical background illustration specifically matching the core subject of the question (for example, if it's about Andhra Pradesh, include subtle illustrations of Amaravati Stupa, traditional temple architecture, and Kalamkari motifs around the borders; if Space, include planets and nebulae; if Sports, include stadium spotlights). Keep the center clean for overlay cards. Strictly NO text, NO letters, NO numbers, NO words in the image."
+    3. "caption": Write a highly engaging, catchy Instagram Reels caption in natural conversational Telugu (2-3 short lines). Start with an attention-grabbing hook/challenge (e.g., '🧠 మీ మెదడుకు ఒక చిన్న పరీక్ష!' or '🤔 90% మంది దీనికి తప్పు సమాధానం చెబుతారు!'), then ask viewers to comment A, B, C, or D below and tag a smart friend. Use expressive emojis. Do NOT reveal the correct answer!
+    4. "hashtags": A string of 6 viral Telugu and English quiz hashtags tailored to the category (3 Telugu hashtags + 3 English hashtags, e.g., "#TeluguQuiz #TeluguGK #QuizTimesTelugu #DailyTrivia #BrainTeaser #GeneralKnowledge").
     """
 
     # Tier 1: Google Gemini API (gemini-3.5-flash-lite with fallback to gemini-2.5-flash)
@@ -308,7 +290,7 @@ def get_ai_metadata(question, opts):
                     g_text = g_res.json()["candidates"][0]["content"]["parts"][0]["text"]
                     data = parse_clean_json(g_text)
                     data["ai_provider"] = f"Google Gemini ({g_model})"
-                    print(f"Metadata & Design decided via Tier 1: Google Gemini ({g_model})")
+                    print(f"Metadata generated via Tier 1: Google Gemini ({g_model})")
                     return data
                 else:
                     print(f"Gemini ({g_model}) HTTP {g_res.status_code}: {g_res.text[:200]}")
@@ -331,7 +313,7 @@ def get_ai_metadata(question, opts):
             if res.status_code == 200:
                 data = parse_clean_json(res.json()["choices"][0]["message"]["content"])
                 data["ai_provider"] = "Groq AI"
-                print("Metadata & Design decided via Tier 2: Groq AI")
+                print("Metadata generated via Tier 2: Groq AI")
                 return data
             else:
                 print(f"Groq HTTP {res.status_code}: {res.text[:200]}")
@@ -353,18 +335,8 @@ def get_ai_metadata(question, opts):
 
     data = parse_clean_json(res.json()["choices"][0]["message"]["content"])
     data["ai_provider"] = "OpenRouter AI"
-    print("Metadata & Design decided via Tier 3: OpenRouter AI")
+    print("Metadata generated via Tier 3: OpenRouter AI")
     return data
-
-
-def hex_to_rgba(hex_str, alpha=255, fallback=(245, 208, 97, 255)):
-    try:
-        h = hex_str.lstrip("#")
-        if len(h) == 6:
-            return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), alpha)
-    except Exception:
-        pass
-    return fallback
 
 
 def generate_gradient_fallback(output_path="bg.jpg"):
@@ -396,6 +368,7 @@ def generate_gradient_fallback(output_path="bg.jpg"):
 
 
 def download_background_image(image_prompt, output_path="bg.jpg"):
+    # Keep prompt concise so Pollinations URL never overflows
     clean_prompt = image_prompt[:380]
     encoded_prompt = requests.utils.quote(clean_prompt)
     poll_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
@@ -455,13 +428,6 @@ def download_background_image(image_prompt, output_path="bg.jpg"):
     return "Gradient Fallback"
 
 
-def draw_double_border_card(draw, box, radius, fill, border_col):
-    draw.rounded_rectangle(box, radius=radius, fill=fill, outline=border_col, width=6)
-    x1, y1, x2, y2 = box[0][0] + 14, box[0][1] + 14, box[1][0] - 14, box[1][1] - 14
-    inner_col = (border_col[0], border_col[1], border_col[2], 150)
-    draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=max(10, radius - 10), outline=inner_col, width=2)
-
-
 def draw_dashed_rounded_rect(draw, box, radius, fill, outline, width=6, dash_len=22, gap_len=14):
     draw.rounded_rectangle(box, radius=radius, fill=fill)
     x1, y1, x2, y2 = box[0][0], box[0][1], box[1][0], box[1][1]
@@ -473,157 +439,169 @@ def draw_dashed_rounded_rect(draw, box, radius, fill, outline, width=6, dash_len
         draw.line([(x2, y), (x2, min(y + dash_len, y2 - radius))], fill=outline, width=width)
 
 
-def create_quiz_image(question, opts, meta, output_path="quiz_card.png"):
-    """
-    AI నిర్ణయించిన design_style మరియు రంగుల ఆధారంగా ప్రతి ప్రశ్నకు వేర్వేరు టెంప్లేట్ నిర్మిస్తుంది.
-    """
-    bg_provider = download_background_image(meta["image_prompt"], "bg.jpg")
+def draw_decorative_stickers(draw):
+    sticker_font = get_font(random.randint(70, 100), telugu=False)
+    sticker_colors = [(255, 59, 92, 230), (56, 189, 248, 230), (250, 204, 21, 230), (192, 132, 252, 230)]
+    spots = [(110, 145), (965, 155), (95, 1630), (960, 1615)]
+    for sx, sy in spots:
+        if random.random() > 0.3:
+            sym = random.choice(["?", "!", "★", "✦"])
+            col = random.choice(sticker_colors)
+            draw.text((sx + 4, sy + 4), sym, fill=(0, 0, 0, 140), font=sticker_font, anchor="mm")
+            draw.text((sx, sy), sym, fill=col, font=sticker_font, anchor="mm")
+
+
+def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="quiz_card.png"):
+    bg_provider = download_background_image(image_prompt, "bg.jpg")
 
     img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920))
-    overlay = Image.new("RGBA", img.size, (10, 15, 25, 75))
+    overlay = Image.new("RGBA", img.size, (0, 0, 0, 45))
     img = Image.alpha_composite(img, overlay)
     draw = ImageDraw.Draw(img)
 
-    design_style = meta.get("design_style", "royal_heritage")
-    accent = hex_to_rgba(meta.get("theme_accent_hex", "#F5D061"), 255, (245, 208, 97, 255))
-    card_bg = hex_to_rgba(meta.get("card_bg_hex", "#16222C"), 215, (22, 34, 44, 215))
-    opt_bg = (min(255, card_bg[0] + 18), min(255, card_bg[1] + 18), min(255, card_bg[2] + 18), 228)
+    # 6 Distinct Non-Green Color Palettes (Strictly NO Green)
+    color_palettes = [
+        [(225, 29, 72), (37, 99, 235), (147, 51, 234), (234, 88, 12)],
+        [(219, 39, 119), (2, 132, 199), (124, 58, 237), (217, 119, 6)],
+        [(220, 38, 38), (29, 78, 216), (162, 28, 175), (194, 65, 12)],
+        [(190, 18, 60), (67, 56, 202), (109, 40, 217), (180, 83, 9)],
+        [(239, 68, 68), (14, 165, 233), (168, 85, 247), (245, 158, 11)],
+        [(157, 23, 77), (30, 64, 175), (134, 25, 143), (154, 52, 18)]
+    ]
+    colors = random.choice(color_palettes)
+    labels = ["A", "B", "C", "D"]
 
-    title_font = get_font(60, telugu=False)
-    label_font = get_font(40, telugu=False)
-    footer_font = get_font(38, telugu=True)
-    labels = ["A.", "B.", "C.", "D."]
-    footer_y = 1525
+    title_font = get_font(64, telugu=False)
+    label_font = get_font(44, telugu=False)
+    footer_font = get_font(40, telugu=False)
 
-    # 1. ROYAL HERITAGE STYLE (Ornate Frosted Glass + Double Golden Borders)
-    if design_style == "royal_heritage":
-        q_font = get_font(54, telugu=True)
-        opt_font = get_font(44, telugu=True)
-        draw_double_border_card(draw, [(220, 145), (860, 275)], radius=55, fill=card_bg, border_col=accent)
-        draw.text((540, 210), "✦ QUIZ TIME ✦", fill=accent, font=title_font, anchor="mm")
+    draw_decorative_stickers(draw)
 
-        draw_double_border_card(draw, [(115, 325), (965, 1435)], radius=40, fill=card_bg, border_col=accent)
-        draw.line([(360, 405), (720, 405)], fill=accent, width=3)
-        draw.ellipse([(532, 397), (548, 413)], fill=accent)
-
-        wrapped_q = textwrap.fill(question, width=21)
-        draw.multiline_text((540, 560), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=18)
-
+    if layout_theme == "split_character_right":
+        q_font = get_font(42, telugu=True)
+        opt_font = get_font(36, telugu=True)
+        draw.rounded_rectangle([(430, 175), (990, 295)], radius=30, fill=(250, 204, 21, 255), outline=(120, 53, 15, 255), width=7)
+        draw.text((710, 235), "QUIZ TIME!", fill=(30, 27, 75, 255), font=title_font, anchor="mm")
+        wrapped_q = textwrap.fill(question, width=18)
+        draw_dashed_rounded_rect(draw, [(420, 340), (1000, 740)], radius=35, fill=(255, 255, 255, 235), outline=(147, 51, 234, 255), width=6)
+        draw.multiline_text((710, 540), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
         for i in range(4):
-            y1 = 770 + (i * 155)
-            y2 = y1 + 122
-            draw.rounded_rectangle([(175, y1), (905, y2)], radius=24, fill=opt_bg, outline=accent, width=3)
-            draw.rounded_rectangle([(195, y1 + 20), (285, y2 - 20)], radius=18, fill=accent)
-            draw.text((240, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
-            draw.text((315, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=24, placeholder="..."), fill=(255, 255, 255, 255), font=opt_font, anchor="lm")
-        footer_y = 1515
+            y1 = 785 + (i * 150)
+            y2 = y1 + 120
+            draw.rounded_rectangle([(420, y1), (1000, y2)], radius=60, fill=(255, 255, 255, 240), outline=colors[i], width=6)
+            draw.ellipse([(432, y1 + 10), (532, y2 - 10)], fill=colors[i])
+            draw.text((482, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            draw.text((552, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=20, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
+        draw.rounded_rectangle([(130, 1490), (890, 1605)], radius=32, fill=(250, 204, 21, 255), outline=(220, 38, 38, 255), width=5)
+        draw.text((510, 1547), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
-    # 2. TOP HERO SHOWCASE (Top 35% open for topic artwork + 2x2 Option Grid below)
-    elif design_style == "top_hero_showcase":
+    elif layout_theme == "split_character_left":
+        q_font = get_font(42, telugu=True)
+        opt_font = get_font(36, telugu=True)
+        draw.rounded_rectangle([(80, 175), (650, 295)], radius=30, fill=(255, 107, 0, 255), outline=(255, 255, 255, 255), width=6)
+        draw.text((365, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
+        wrapped_q = textwrap.fill(question, width=18)
+        draw_dashed_rounded_rect(draw, [(75, 340), (665, 740)], radius=35, fill=(255, 255, 255, 235), outline=(37, 99, 235, 255), width=6)
+        draw.multiline_text((370, 540), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
+        for i in range(4):
+            y1 = 785 + (i * 150)
+            y2 = y1 + 120
+            draw.rounded_rectangle([(75, y1), (665, y2)], radius=60, fill=(255, 255, 255, 240), outline=colors[i], width=6)
+            draw.ellipse([(87, y1 + 10), (187, y2 - 10)], fill=colors[i])
+            draw.text((137, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            draw.text((207, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=20, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
+        draw.rounded_rectangle([(150, 1490), (910, 1605)], radius=32, fill=(250, 204, 21, 255), outline=(37, 99, 235, 255), width=5)
+        draw.text((530, 1547), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
+
+    elif layout_theme in ("top_hero_grid", "floating_islands_2x2"):
         q_font = get_font(46, telugu=True)
-        opt_font = get_font(35, telugu=True)
-        draw.rounded_rectangle([(240, 145), (840, 245)], radius=32, fill=accent, outline=(255, 255, 255, 255), width=4)
-        draw.text((540, 195), "QUIZ TIME", fill=(15, 20, 30, 255), font=get_font(54, False), anchor="mm")
-
+        draw.rounded_rectangle([(240, 155), (840, 255)], radius=30, fill=(250, 204, 21, 245), outline=(255, 255, 255, 255), width=5)
+        draw.text((540, 205), "QUIZ TIME!", fill=(20, 20, 20, 255), font=get_font(56, False), anchor="mm")
         wrapped_q = textwrap.fill(question, width=25)
-        draw.rounded_rectangle([(95, 665), (985, 945)], radius=36, fill=card_bg, outline=accent, width=6)
-        draw.multiline_text((540, 805), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=14)
-
-        grid_coords = [(95, 985, 520, 1160), (560, 985, 985, 1160), (95, 1190, 520, 1365), (560, 1190, 985, 1365)]
+        draw.rounded_rectangle([(100, 670), (980, 960)], radius=36, fill=(255, 255, 255, 238), outline=(234, 88, 12, 255), width=7)
+        draw.multiline_text((540, 815), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
+        grid_coords = [(95, 1005, 520, 1185), (555, 1005, 980, 1185), (95, 1220, 520, 1400), (555, 1220, 980, 1400)]
         for i in range(4):
             x1, y1, x2, y2 = grid_coords[i]
-            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=30, fill=opt_bg, outline=accent, width=5)
-            draw.ellipse([(x1 + 16, y1 + 42), (x1 + 98, y1 + 124)], fill=accent)
-            draw.text((x1 + 57, y1 + 83), labels[i], fill=(15, 20, 30, 255), font=get_font(38, False), anchor="mm")
-            draw.multiline_text((x1 + 115, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(255, 255, 255, 255), font=opt_font, anchor="lm", spacing=6)
-        footer_y = 1460
+            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 240), outline=colors[i], width=6)
+            draw.ellipse([(x1 + 14, y1 + 42), (x1 + 102, y1 + 130)], fill=colors[i])
+            draw.text((x1 + 58, y1 + 86), labels[i], fill=(255, 255, 255), font=get_font(42, False), anchor="mm")
+            draw.multiline_text((x1 + 120, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(20, 20, 20), font=get_font(35, True), anchor="lm", spacing=6)
+        draw.rounded_rectangle([(160, 1470), (920, 1580)], radius=32, fill=(250, 204, 21, 255))
+        draw.text((540, 1525), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
 
-    # 3. BOTTOM HERO SHOWCASE (Question & 2x2 Grid at top + Call-to-action right below options + Bottom open for scenery)
-    elif design_style == "bottom_hero_showcase":
+    elif layout_theme == "bottom_hero_top_q":
         q_font = get_font(46, telugu=True)
-        opt_font = get_font(34, telugu=True)
-        draw.rounded_rectangle([(240, 140), (840, 235)], radius=30, fill=accent, outline=(255, 255, 255, 255), width=4)
-        draw.text((540, 187), "QUIZ TIME", fill=(15, 20, 30, 255), font=get_font(52, False), anchor="mm")
-
+        draw.rounded_rectangle([(240, 150), (840, 245)], radius=30, fill=(225, 29, 72, 250), outline=(255, 255, 255, 255), width=5)
+        draw.text((540, 197), "QUIZ TIME!", fill=(255, 255, 255, 255), font=get_font(54, False), anchor="mm")
         wrapped_q = textwrap.fill(question, width=25)
-        draw.rounded_rectangle([(95, 270), (985, 550)], radius=36, fill=card_bg, outline=accent, width=6)
-        draw.multiline_text((540, 410), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=14)
-
-        grid_coords = [(95, 585, 520, 755), (560, 585, 985, 755), (95, 785, 520, 955), (560, 785, 985, 955)]
+        draw.rounded_rectangle([(100, 280), (980, 560)], radius=36, fill=(255, 255, 255, 238), outline=(37, 99, 235, 255), width=7)
+        draw.multiline_text((540, 420), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
+        grid_coords = [(95, 595, 520, 765), (555, 595, 980, 765), (95, 795, 520, 965), (555, 795, 980, 965)]
         for i in range(4):
             x1, y1, x2, y2 = grid_coords[i]
-            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=30, fill=opt_bg, outline=accent, width=5)
-            draw.ellipse([(x1 + 16, y1 + 42), (x1 + 96, y1 + 122)], fill=accent)
-            draw.text((x1 + 56, y1 + 82), labels[i], fill=(15, 20, 30, 255), font=get_font(38, False), anchor="mm")
-            draw.multiline_text((x1 + 112, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(255, 255, 255, 255), font=opt_font, anchor="lm", spacing=6)
-        footer_y = 1045
+            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 240), outline=colors[i], width=6)
+            draw.ellipse([(x1 + 14, y1 + 38), (x1 + 98, y1 + 122)], fill=colors[i])
+            draw.text((x1 + 56, y1 + 80), labels[i], fill=(255, 255, 255), font=get_font(40, False), anchor="mm")
+            draw.multiline_text((x1 + 115, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(20, 20, 20), font=get_font(34, True), anchor="lm", spacing=6)
+        draw.rounded_rectangle([(160, 1500), (920, 1605)], radius=32, fill=(250, 204, 21, 255))
+        draw.text((540, 1552), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
 
-    # 4. NEON CYBER SPACE STYLE (Glowing Pill Options + Futuristic Frame)
-    elif design_style == "neon_cyber_space":
+    elif layout_theme in ("neon_cyber_arena", "festival_lantern_glow"):
         q_font = get_font(50, telugu=True)
         opt_font = get_font(44, telugu=True)
-        draw.rounded_rectangle([(210, 165), (870, 285)], radius=60, fill=card_bg, outline=accent, width=6)
-        draw.text((540, 225), "QUIZ TIME", fill=accent, font=title_font, anchor="mm")
-
+        draw.rounded_rectangle([(200, 175), (880, 295)], radius=45, fill=(147, 51, 234, 255), outline=(250, 204, 21, 255), width=6)
+        draw.text((540, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
         wrapped_q = textwrap.fill(question, width=23)
-        draw.rounded_rectangle([(110, 340), (970, 700)], radius=45, fill=card_bg, outline=accent, width=6)
-        draw.multiline_text((540, 520), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
-
+        draw.rounded_rectangle([(105, 360), (975, 730)], radius=40, fill=(15, 23, 42, 220), outline=(56, 189, 248, 255), width=7)
+        draw.multiline_text((540, 545), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
         for i in range(4):
-            y1 = 755 + (i * 155)
-            y2 = y1 + 125
-            draw.rounded_rectangle([(130, y1), (950, y2)], radius=65, fill=opt_bg, outline=accent, width=5)
-            draw.ellipse([(148, y1 + 14), (244, y2 - 14)], fill=accent)
-            draw.text((196, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
-            draw.text((275, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=24, placeholder="..."), fill=(255, 255, 255, 255), font=opt_font, anchor="lm")
-        footer_y = 1465
+            y1 = 795 + (i * 165)
+            y2 = y1 + 130
+            draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(30, 41, 59, 225), outline=colors[i], width=6)
+            draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
+            draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(255, 255, 255), font=opt_font, anchor="lm")
+        draw.rounded_rectangle([(160, 1505), (920, 1620)], radius=35, fill=(56, 189, 248, 255))
+        draw.text((540, 1562), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
-    # 5. COMIC POP ARENA STYLE (Bold Hard-Shadow Geometric Blocks)
-    elif design_style == "comic_pop_arena":
+    elif layout_theme in ("golden_royal_frame", "comic_pop_art"):
         q_font = get_font(50, telugu=True)
         opt_font = get_font(44, telugu=True)
-        draw.rectangle([(215, 165), (865, 285)], fill=accent, outline=(255, 255, 255, 255), width=6)
-        draw.text((540, 225), "QUIZ TIME!", fill=(15, 20, 30, 255), font=title_font, anchor="mm")
-
+        draw.rectangle([(210, 175), (870, 295)], fill=(250, 204, 21, 255), outline=(15, 23, 42, 255), width=8)
+        draw.text((540, 235), "QUIZ TIME!", fill=(15, 23, 42, 255), font=title_font, anchor="mm")
         wrapped_q = textwrap.fill(question, width=23)
-        draw.rectangle([(122, 352), (982, 712)], fill=(0, 0, 0, 220))
-        draw.rectangle([(110, 340), (970, 700)], fill=card_bg, outline=accent, width=7)
-        draw.multiline_text((540, 520), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
-
+        draw.rectangle([(112, 368), (982, 738)], fill=(15, 23, 42, 255))
+        draw.rectangle([(100, 356), (970, 726)], fill=(255, 255, 255, 240), outline=(225, 29, 72, 255), width=7)
+        draw.multiline_text((535, 541), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
         for i in range(4):
-            y1 = 755 + (i * 155)
-            y2 = y1 + 122
-            draw.rectangle([(140, y1 + 10), (960, y2 + 10)], fill=(0, 0, 0, 220))
-            draw.rectangle([(130, y1), (950, y2)], fill=opt_bg, outline=accent, width=5)
-            draw.rectangle([(130, y1), (235, y2)], fill=accent)
-            draw.text((182, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
-            draw.text((265, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=24, placeholder="..."), fill=(255, 255, 255, 255), font=opt_font, anchor="lm")
-        footer_y = 1465
+            y1 = 795 + (i * 165)
+            y2 = y1 + 128
+            draw.rectangle([(126, y1 + 8), (966, y2 + 8)], fill=(15, 23, 42, 255))
+            draw.rectangle([(118, y1), (958, y2)], fill=(255, 255, 255, 240), outline=colors[i], width=6)
+            draw.rectangle([(118, y1), (225, y2)], fill=colors[i])
+            draw.text((171, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            draw.text((255, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(15, 23, 42), font=opt_font, anchor="lm")
+        draw.rectangle([(160, 1505), (920, 1615)], fill=(225, 29, 72, 255), outline=(255, 255, 255, 255), width=6)
+        draw.text((540, 1560), "Comment your answer!", fill=(255, 255, 255, 255), font=footer_font, anchor="mm")
 
-    # 6. STORYBOOK CLASSROOM STYLE (Dashed Playful Borders)
     else:
         q_font = get_font(50, telugu=True)
         opt_font = get_font(44, telugu=True)
-        draw.rounded_rectangle([(210, 165), (870, 285)], radius=35, fill=accent, outline=(255, 255, 255, 255), width=5)
-        draw.text((540, 225), "QUIZ TIME!", fill=(15, 20, 30, 255), font=title_font, anchor="mm")
-
+        draw.rounded_rectangle([(200, 175), (880, 295)], radius=35, fill=(225, 29, 72, 255), outline=(255, 255, 255, 255), width=6)
+        draw.text((540, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
         wrapped_q = textwrap.fill(question, width=23)
-        draw_dashed_rounded_rect(draw, [(110, 340), (970, 700)], radius=40, fill=card_bg, outline=accent, width=7)
-        draw.multiline_text((540, 520), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
-
+        draw_dashed_rounded_rect(draw, [(105, 360), (975, 730)], radius=40, fill=(255, 255, 255, 238), outline=(147, 51, 234, 255), width=7)
+        draw.multiline_text((540, 545), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
         for i in range(4):
-            y1 = 755 + (i * 155)
-            y2 = y1 + 125
-            draw.rounded_rectangle([(130, y1), (950, y2)], radius=30, fill=opt_bg, outline=accent, width=5)
-            draw.rounded_rectangle([(148, y1 + 16), (242, y2 - 16)], radius=18, fill=accent)
-            draw.text((195, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
-            draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=24, placeholder="..."), fill=(255, 255, 255, 255), font=opt_font, anchor="lm")
-        footer_y = 1465
-
-    # Prominent High-Contrast Pill Badge for Call-To-Action right below the options
-    pill_box = [(165, footer_y - 44), (915, footer_y + 44)]
-    draw.rounded_rectangle(pill_box, radius=44, fill=card_bg, outline=accent, width=4)
-    draw.text((540, footer_y + 2), "సరైన సమాధానాన్ని కామెంట్ చేయండి!", fill=accent, font=footer_font, anchor="mm")
+            y1 = 795 + (i * 165)
+            y2 = y1 + 130
+            draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(255, 255, 255, 240), outline=colors[i], width=6)
+            draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
+            draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
+        draw.rounded_rectangle([(160, 1505), (920, 1620)], radius=35, fill=(250, 204, 21, 255), outline=(225, 29, 72, 255), width=5)
+        draw.text((540, 1562), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
     img.convert("RGB").save(output_path)
     return bg_provider
@@ -727,162 +705,208 @@ def get_live_telugu_location():
     return None, None
 
 
-def create_and_wait_container(base_url, payload):
-    res = requests.post(f"{base_url}/media", data=payload, timeout=30).json()
-    if "id" not in res:
-        return None, res
+def post_to_instagram(video_url, cover_url, caption):
+    base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
+    city_name, loc_id = get_live_telugu_location()
 
-    creation_id = res["id"]
+    trial_params_value = json.dumps({"graduation_strategy": "SS_PERFORMANCE"})
+    audio_name_value = "Quiz Times Telugu Challenge"
+
+    # ============================================================
+    # PHASE 1: Trial Reel attempts (with trial_params)
+    # ============================================================
+    trial_attempts = []
+    if loc_id:
+        trial_attempts.append((
+            f"Trial Reel + {city_name}",
+            {
+                "media_type": "REELS",
+                "video_url": video_url,
+                "cover_url": cover_url,
+                "caption": caption,
+                "location_id": loc_id,
+                "audio_name": audio_name_value,
+                "trial_params": trial_params_value,
+                "access_token": IG_ACCESS_TOKEN
+            }
+        ))
+    trial_attempts.append((
+        "Trial Reel + Audio + Cover",
+        {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "cover_url": cover_url,
+            "caption": caption,
+            "audio_name": audio_name_value,
+            "trial_params": trial_params_value,
+            "access_token": IG_ACCESS_TOKEN
+        }
+    ))
+    trial_attempts.append((
+        "Trial Reel + Audio Only",
+        {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "caption": caption,
+            "audio_name": audio_name_value,
+            "trial_params": trial_params_value,
+            "access_token": IG_ACCESS_TOKEN
+        }
+    ))
+    trial_attempts.append((
+        "Trial Reel (Minimal)",
+        {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "caption": caption,
+            "trial_params": trial_params_value,
+            "access_token": IG_ACCESS_TOKEN
+        }
+    ))
+
+    # ============================================================
+    # PHASE 2: Regular Reel attempts (WITHOUT trial_params)
+    # Used automatically if Trial Reel daily limit is reached
+    # ============================================================
+    regular_attempts = []
+    if loc_id:
+        regular_attempts.append((
+            f"Regular Reel + {city_name}",
+            {
+                "media_type": "REELS",
+                "video_url": video_url,
+                "cover_url": cover_url,
+                "caption": caption,
+                "location_id": loc_id,
+                "audio_name": audio_name_value,
+                "access_token": IG_ACCESS_TOKEN
+            }
+        ))
+    regular_attempts.append((
+        "Regular Reel + Audio + Cover",
+        {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "cover_url": cover_url,
+            "caption": caption,
+            "audio_name": audio_name_value,
+            "access_token": IG_ACCESS_TOKEN
+        }
+    ))
+    regular_attempts.append((
+        "Regular Reel + Audio Only",
+        {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "caption": caption,
+            "audio_name": audio_name_value,
+            "access_token": IG_ACCESS_TOKEN
+        }
+    ))
+    regular_attempts.append((
+        "Regular Reel (Minimal)",
+        {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "caption": caption,
+            "access_token": IG_ACCESS_TOKEN
+        }
+    ))
+
+    container_res = {}
+    applied_mode = "None"
+    trial_limit_hit = False
+
+    # --- Try Trial Reel attempts first ---
+    for mode_label, payload in trial_attempts:
+        try:
+            res = requests.post(f"{base_url}/media", data=payload).json()
+        except Exception as e:
+            print(f"Trial container exception ({mode_label}): {e}")
+            continue
+
+        if "id" in res:
+            container_res = res
+            applied_mode = mode_label
+            print(f"✅ Trial Reel container created: {mode_label}")
+            break
+        else:
+            err_detail = res.get("error", {})
+            err_msg = str(err_detail.get("message", res))
+            print(f"Trial container failed ({mode_label}): {err_msg[:200]}")
+            err_lower = err_msg.lower()
+            # Detect Trial Reel daily limit exhaustion
+            if "trial" in err_lower and (
+                "limit" in err_lower
+                or "exceeded" in err_lower
+                or "reached" in err_lower
+                or "maximum" in err_lower
+                or "quota" in err_lower
+            ):
+                print("🔔 Trial Reel daily limit reached — switching to Regular Reel automatically...")
+                trial_limit_hit = True
+                break
+
+    # --- If Trial Reel failed, try Regular Reel attempts ---
+    if "id" not in container_res:
+        if trial_limit_hit:
+            print("🔄 Trial limit hit. Attempting Regular Reel as fallback...")
+        else:
+            print("⚠️ All Trial Reel attempts failed — trying Regular Reel...")
+
+        for mode_label, payload in regular_attempts:
+            try:
+                res = requests.post(f"{base_url}/media", data=payload).json()
+            except Exception as e:
+                print(f"Regular container exception ({mode_label}): {e}")
+                continue
+
+            if "id" in res:
+                container_res = res
+                applied_mode = mode_label
+                print(f"✅ Regular Reel container created: {mode_label}")
+                break
+            else:
+                err_detail = res.get("error", {})
+                err_msg = str(err_detail.get("message", res))
+                print(f"Regular container failed ({mode_label}): {err_msg[:200]}")
+
+    if "id" not in container_res:
+        raise Exception(f"Container creation failed across all Trial & Regular fallbacks: {container_res}")
+
+    creation_id = container_res["id"]
+
+    is_finished = False
     last_status_res = {}
     for _ in range(30):
         time.sleep(10)
         status_res = requests.get(
             f"https://graph.facebook.com/v21.0/{creation_id}",
-            params={"fields": "status_code,status", "access_token": IG_ACCESS_TOKEN},
-            timeout=20
+            params={"fields": "status_code,status", "access_token": IG_ACCESS_TOKEN}
         ).json()
         last_status_res = status_res
         status = status_res.get("status_code")
         if status == "FINISHED":
-            return creation_id, None
+            is_finished = True
+            break
         elif status == "ERROR":
-            return None, status_res
+            raise Exception(f"Instagram video processing error: {status_res}")
 
-    return None, {"error": f"Video processing timed out: {last_status_res}"}
+    if not is_finished:
+        raise Exception(f"Instagram video processing timed out after 300s: {last_status_res}")
 
+    pub_res = requests.post(
+        f"{base_url}/media_publish",
+        data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN}
+    ).json()
 
-def publish_container_with_retry(base_url, creation_id):
-    last_pub_res = {}
-    for attempt_num in range(1, 5):
-        pub_res = requests.post(
-            f"{base_url}/media_publish",
-            data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN},
-            timeout=30
-        ).json()
-        last_pub_res = pub_res
+    if "id" not in pub_res:
+        raise Exception(f"Publish failed: {pub_res}")
 
-        if "id" in pub_res:
-            return True, pub_res
+    if trial_limit_hit and applied_mode.startswith("Regular"):
+        return f"{applied_mode} (Trial limit fallback)"
 
-        err = pub_res.get("error", {})
-        if err.get("error_subcode") == 2207078:
-            print("Trial Reel daily limit reached (subcode 2207078). Switching to Regular Reel...")
-            return False, pub_res
-
-        is_transient = err.get("is_transient", False) or err.get("code") in (1, 2)
-        if is_transient and attempt_num < 4:
-            wait_sec = attempt_num * 10
-            print(f"Transient Instagram publish error (attempt {attempt_num}/4), retrying in {wait_sec}s: {pub_res}")
-            time.sleep(wait_sec)
-        else:
-            break
-
-    return False, last_pub_res
-
-
-def post_to_instagram(video_url, cover_url, caption):
-    base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
-    city_name, loc_id = get_live_telugu_location()
-
-    # Step 1: Try publishing as a Trial Reel first
-    trial_attempts = []
-    if loc_id:
-        trial_attempts.append((
-            f"Trial Reel ({city_name})",
-            {
-                "media_type": "REELS",
-                "video_url": video_url,
-                "cover_url": cover_url,
-                "caption": caption,
-                "location_id": loc_id,
-                "audio_name": "Quiz Times Telugu Challenge",
-                "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
-                "access_token": IG_ACCESS_TOKEN
-            }
-        ))
-
-    trial_attempts.append((
-        "Trial Reel (Audio + Cover)",
-        {
-            "media_type": "REELS",
-            "video_url": video_url,
-            "cover_url": cover_url,
-            "caption": caption,
-            "audio_name": "Quiz Times Telugu Challenge",
-            "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
-            "access_token": IG_ACCESS_TOKEN
-        }
-    ))
-
-    last_err = {}
-
-    for mode_label, payload in trial_attempts:
-        creation_id, c_err = create_and_wait_container(base_url, payload)
-        if not creation_id:
-            last_err = c_err
-            continue
-
-        ok, pub_res = publish_container_with_retry(base_url, creation_id)
-        if ok:
-            return mode_label
-
-        last_err = pub_res
-        if pub_res.get("error", {}).get("error_subcode") == 2207078:
-            break
-
-    # Step 2: Automatic Fallback to Regular Reel if Trial Reel daily limit is reached
-    regular_attempts = []
-    if loc_id:
-        regular_attempts.append((
-            f"Regular Reel Fallback ({city_name})",
-            {
-                "media_type": "REELS",
-                "video_url": video_url,
-                "cover_url": cover_url,
-                "caption": caption,
-                "location_id": loc_id,
-                "audio_name": "Quiz Times Telugu Challenge",
-                "share_to_feed": "true",
-                "access_token": IG_ACCESS_TOKEN
-            }
-        ))
-
-    regular_attempts.append((
-        "Regular Reel Fallback (Audio + Cover)",
-        {
-            "media_type": "REELS",
-            "video_url": video_url,
-            "cover_url": cover_url,
-            "caption": caption,
-            "audio_name": "Quiz Times Telugu Challenge",
-            "share_to_feed": "true",
-            "access_token": IG_ACCESS_TOKEN
-        }
-    ))
-
-    regular_attempts.append((
-        "Regular Reel Minimal Fallback",
-        {
-            "media_type": "REELS",
-            "video_url": video_url,
-            "caption": caption,
-            "share_to_feed": "true",
-            "access_token": IG_ACCESS_TOKEN
-        }
-    ))
-
-    for mode_label, payload in regular_attempts:
-        creation_id, c_err = create_and_wait_container(base_url, payload)
-        if not creation_id:
-            last_err = c_err
-            continue
-
-        ok, pub_res = publish_container_with_retry(base_url, creation_id)
-        if ok:
-            return mode_label
-        last_err = pub_res
-
-    raise Exception(f"Publish failed across Trial & Regular Reel modes: {last_err}")
+    return applied_mode
 
 
 def main():
@@ -909,12 +933,42 @@ def main():
             str(row["D"]).strip()
         ]
 
-        # 1. AI analyzes question topic & chooses best design_style, colors, image_prompt, caption & hashtags
-        meta = get_ai_metadata(question, opts)
+        layouts = [
+            "split_character_right",
+            "split_character_left",
+            "top_hero_grid",
+            "bottom_hero_top_q",
+            "neon_cyber_arena",
+            "storybook_dashed",
+            "golden_royal_frame",
+            "comic_pop_art",
+            "glass_minimalist",
+            "chalkboard_classroom",
+            "floating_islands_2x2",
+            "festival_lantern_glow"
+        ]
+        art_styles = [
+            "3D Pixar Disney Animation Style",
+            "Vibrant Watercolor & Ink Storybook Art",
+            "3D Claymation Cute Miniature World",
+            "Retro Comic Book Pop-Art Illustration",
+            "Origami & Layered Paper Cutout 3D Art",
+            "Cyberpunk Neon Glowing 3D Studio",
+            "Studio Ghibli Hand-Painted Anime Scenery",
+            "Low-Poly Geometric 3D Digital Art",
+            "Golden Royal Oil Painting Fantasy",
+            "Soft Pastel Dreamy Vector Illustration"
+        ]
+
+        chosen_layout = layouts[current_idx % len(layouts)]
+        chosen_style = art_styles[(current_idx + (current_idx // len(layouts))) % len(art_styles)]
+
+        # 1. Get AI Category, Contextual Image Prompt, Catchy Telugu Caption & Hashtags
+        meta = get_ai_metadata(question, opts, chosen_layout, chosen_style)
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
-        # 2. Generate Topic-Adapted Dynamic Template + AI Background + PIL Telugu Typography
-        bg_provider = create_quiz_image(question, opts, meta, "quiz_card.png")
+        # 2. Generate Contextual Theme Background + Clean PIL Telugu Overlay
+        bg_provider = create_quiz_image(question, opts, meta["image_prompt"], chosen_layout)
 
         # 3. Generate Telugu Voice & Distinct Multi-Track BG Music per Reel
         voice_text = (
@@ -930,44 +984,27 @@ def main():
         bg_music_path, music_style_name = generate_unique_bg_music(current_idx)
         create_video(bg_music_path=bg_music_path)
 
-        # 4. Check TEST_MODE: If True, send preview video to Telegram & skip Instagram upload / state increment
-        if TEST_MODE:
-            preview_caption = (
-                f"🧪 TEST MODE PREVIEW (ప్రశ్న #{current_idx + 1}/{total_rows})\n"
-                f"🎨 డిజైన్: {meta.get('design_style', 'royal_heritage')}\n"
-                f"🖼️ ఇమేజ్ AI: {bg_provider}\n"
-                f"🎵 మ్యూజిక్: {music_style_name}\n\n"
-                f"{full_caption}"
-            )
-            send_telegram_video("final_reel.mp4", preview_caption)
-            send_telegram(
-                "ℹ️ TEST_MODE ON లో ఉంది కాబట్టి వీడియో Instagram కు అప్‌లోడ్ కాలేదు మరియు state.json మారలేదు. "
-                "మళ్ళీ Instagram లో పోస్ట్ చేయాలంటే GitHub Secrets లో TEST_MODE ని false గా మార్చండి."
-            )
-            print("TEST_MODE run completed successfully. Sent preview to Telegram.")
-            return
-
-        # 5. Production Mode: Upload Video & Cover Image to GitHub Release, then Post to Instagram
+        # 4. Upload Video & Cover Image to GitHub Release, then Post with Stepwise Fallbacks
         video_url, cover_url, release_id, tag_name = upload_media_to_github_release()
         try:
             applied_mode = post_to_instagram(video_url, cover_url, full_caption)
         finally:
             delete_github_release(release_id, tag_name)
 
-        # 6. Update State
+        # 5. Update State
         new_idx = current_idx + 1
         with open(STATE_FILE, "w") as f:
             json.dump({"last_row": new_idx}, f, indent=2)
 
         remaining = total_rows - new_idx
         msg = (
-            "✅ Quiz Times Reel అప్‌లోడ్ అయింది!\n"
+            "✅ Quiz Times Trial Reel అప్‌లోడ్ అయింది!\n"
             f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
-            f"🤖 క్యాప్షన్ & డిజైన్ AI: {meta.get('ai_provider', 'AI')}\n"
+            f"🤖 క్యాప్షన్ AI: {meta.get('ai_provider', 'AI')}\n"
             f"🖼️ ఇమేజ్ AI: {bg_provider}\n"
-            f"📍 పబ్లిష్ మోడ్: {applied_mode}\n"
+            f"📍 సెట్టింగ్స్: {applied_mode}\n"
             f"🎵 మ్యూజిక్ స్టైల్: {music_style_name}\n"
-            f"🎨 AI ఎంచుకున్న డిజైన్: {meta.get('design_style', 'royal_heritage')}\n"
+            f"🎨 లేఅవుట్: {chosen_layout}\n"
             f"🏷️ కేటగిరీ: {meta['category']}\n"
             f"📊 మిగిలి ఉన్న ప్రశ్నలు: {remaining}"
         )
@@ -984,3 +1021,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+```
