@@ -282,12 +282,11 @@ def get_ai_metadata(question, opts, layout_theme, art_style):
     Question: {question}
     Options: A) {opts[0]}, B) {opts[1]}, C) {opts[2]}, D) {opts[3]}
 
-    Return ONLY a valid JSON object with these exact 5 keys:
+    Return ONLY a valid JSON object with these exact 4 keys:
     1. "category": The subject category in English (e.g., Science, Geography, History, Sports, GK).
-    2. "image_prompt": Create a COMPLETE finished vertical 9:16 quiz poster template, not a plain background. Art Style: {art_style}. Topic: identify the precise subject from the question and create culturally and factually relevant visuals. Composition direction: {composition_hint}. Design the entire poster yourself: a premium header/title plaque near the top, one large clearly readable empty question panel, exactly FOUR distinct empty answer option panels labelled only by visual position (do not write A/B/C/D), and a decorative footer area. Invent a beautiful topic-matched composition, card shapes, card materials, borders, shadows, lighting, ornaments, icons and palette. The question and option panels must be solid or subtly translucent, high-contrast, uncluttered and large enough for Telugu text. Keep all text panels inside safe margins. Fill the outer areas with subject-specific illustrations. NO text, NO letters, NO numbers, NO words, NO watermarks, NO logos anywhere in the generated image. Do not draw fake glyphs. Output a polished, complete template with blank spaces where Python will print text.
-    3. "text_layout": A JSON object with coordinates in pixels for a 1080x1920 image. Include "header", "question", "options" (an array of exactly four objects), and "footer". Each object must have integer x,y,width,height values. Coordinates must sit inside the corresponding blank panel in the generated image, avoid borders, and leave padding. Suggested safe layout if uncertain: header {x:180,y:90,width:720,height:150}, question {x:140,y:330,width:800,height:300}, options [{x:190,y:700,width:700,height:145},{x:190,y:875,width:700,height:145},{x:190,y:1050,width:700,height:145},{x:190,y:1225,width:700,height:145}], footer {x:160,y:1450,width:760,height:130}. Do not overlap regions.
-    4. "caption": Write a highly engaging, catchy Instagram Reels caption in natural conversational Telugu (2-3 short lines). Start with an attention-grabbing hook/challenge, then ask viewers to comment A, B, C, or D and tag a smart friend. Do NOT reveal the correct answer!
-    5. "hashtags": A string of 6 viral Telugu and English quiz hashtags tailored to the category (3 Telugu hashtags + 3 English hashtags).
+    2. "image_prompt": "Art Style: {art_style}. Composition: {composition_hint} Subject: Create a rich, culturally and contextually accurate vertical background illustration specifically matching the core subject of the question (for example, if it's about Andhra Pradesh, include subtle illustrations of Amaravati Stupa, traditional temple architecture, and Kalamkari motifs around the borders; if Space, include planets and nebulae; if Sports, include stadium spotlights). Keep the center clean for overlay cards. Strictly NO text, NO letters, NO numbers, NO words in the image."
+    3. "caption": Write a highly engaging, catchy Instagram Reels caption in natural conversational Telugu (2-3 short lines). Start with an attention-grabbing hook/challenge (e.g., '🧠 మీ మెదడుకు ఒక చిన్న పరీక్ష!' or '🤔 90% మంది దీనికి తప్పు సమాధానం చెబుతారు!'), then ask viewers to comment A, B, C, or D below and tag a smart friend. Use expressive emojis. Do NOT reveal the correct answer!
+    4. "hashtags": A string of 6 viral Telugu and English quiz hashtags tailored to the category (3 Telugu hashtags + 3 English hashtags, e.g., "#TeluguQuiz #TeluguGK #QuizTimesTelugu #DailyTrivia #BrainTeaser #GeneralKnowledge").
     """
 
     # Tier 1: Google Gemini API (gemini-3.5-flash-lite with fallback to gemini-2.5-flash)
@@ -388,7 +387,7 @@ def generate_gradient_fallback(output_path="bg.jpg"):
 
 def download_background_image(image_prompt, output_path="bg.jpg"):
     # Keep prompt concise so Pollinations URL never overflows
-    clean_prompt = image_prompt[:1200]
+    clean_prompt = image_prompt[:380]
     encoded_prompt = requests.utils.quote(clean_prompt)
     poll_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
     for _ in range(2):
@@ -575,112 +574,215 @@ def choose_contextual_layout(category, question, question_index=0):
     return family[question_index % len(family)], topic
 
 
-def _safe_text_area(area, fallback):
-    """Validate AI-provided text coordinates; use a safe fallback if malformed."""
-    if not isinstance(area, dict):
-        area = {}
-    try:
-        x = int(area.get("x", fallback["x"]))
-        y = int(area.get("y", fallback["y"]))
-        w = int(area.get("width", fallback["width"]))
-        h = int(area.get("height", fallback["height"]))
-    except (TypeError, ValueError):
-        x, y, w, h = fallback["x"], fallback["y"], fallback["width"], fallback["height"]
-    x = max(20, min(1060, x))
-    y = max(20, min(1900, y))
-    w = max(100, min(1040 - x, w))
-    h = max(60, min(1880 - y, h))
-    return {"x": x, "y": y, "width": w, "height": h}
-
-
-def _draw_text_in_area(draw, text, area, base_size, telugu=True, fill=(255, 255, 255, 255), max_lines=5):
-    """Print text only; never draw or modify AI-generated cards, borders or decorations."""
-    text = str(text or "").strip()
-    if not text:
-        return
-
-    width = area["width"]
-    height = area["height"]
-    font_size = base_size
-    chosen_font = get_font(font_size, telugu=telugu)
-
-    # Approximate wrapping width, then shrink until the text fits the available panel.
-    while font_size >= 22:
-        chars_per_line = max(8, int(width / max(18, font_size * 0.95)))
-        wrapped = textwrap.fill(text, width=chars_per_line)
-        lines = wrapped.splitlines() or [text]
-        line_spacing = max(4, int(font_size * 0.18))
-        bbox = draw.multiline_textbbox(
-            (0, 0), wrapped, font=chosen_font, spacing=line_spacing, align="center", stroke_width=1
-        )
-        text_w = bbox[2] - bbox[0]
-        text_h = bbox[3] - bbox[1]
-        if text_w <= width - 24 and text_h <= height - 18 and len(lines) <= max_lines:
-            break
-        font_size -= 2
-        chosen_font = get_font(font_size, telugu=telugu)
-
-    x = area["x"] + width // 2
-    y = area["y"] + height // 2
-    draw.multiline_text(
-        (x, y), wrapped, font=chosen_font, fill=fill, anchor="mm",
-        align="center", spacing=max(4, int(font_size * 0.18)),
-        stroke_width=1, stroke_fill=(0, 0, 0, 150)
-    )
-
-
-def create_quiz_image(question, opts, image_prompt, layout_theme, category="General",
-                      output_path="quiz_card.png", text_layout=None):
-    """
-    Use the AI-generated image as the complete visual design.
-    Python only prints Telugu/English text into AI-provided blank areas.
-    No Python cards, borders, backgrounds, stickers or decorations are drawn here.
-    """
+def create_quiz_image(question, opts, image_prompt, layout_theme, category="General", output_path="quiz_card.png"):
     bg_provider = download_background_image(image_prompt, "bg.jpg")
-    img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920), Image.Resampling.LANCZOS)
+
+    img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920))
+    overlay = Image.new("RGBA", img.size, (0, 0, 0, 45))
+    img = Image.alpha_composite(img, overlay)
     draw = ImageDraw.Draw(img)
+    draw_layout_theme_details(draw, layout_theme)
 
-    fallback_layout = {
-        "header": {"x": 180, "y": 90, "width": 720, "height": 150},
-        "question": {"x": 140, "y": 330, "width": 800, "height": 300},
-        "options": [
-            {"x": 190, "y": 700, "width": 700, "height": 145},
-            {"x": 190, "y": 875, "width": 700, "height": 145},
-            {"x": 190, "y": 1050, "width": 700, "height": 145},
-            {"x": 190, "y": 1225, "width": 700, "height": 145}
+    # Topic-aware palettes: colors, option borders and visual accents follow the subject.
+    topic_palette_map = {
+        "history": [
+            [(212, 175, 55), (139, 69, 19), (153, 27, 27), (180, 130, 35)],
+            [(245, 200, 90), (120, 53, 15), (127, 29, 29), (161, 98, 7)]
         ],
-        "footer": {"x": 160, "y": 1450, "width": 760, "height": 130}
+        "science": [
+            [(14, 165, 233), (99, 102, 241), (168, 85, 247), (6, 182, 212)],
+            [(56, 189, 248), (37, 99, 235), (124, 58, 237), (8, 145, 178)]
+        ],
+        "space": [
+            [(129, 140, 248), (192, 132, 252), (56, 189, 248), (244, 114, 182)],
+            [(99, 102, 241), (147, 51, 234), (14, 165, 233), (217, 70, 239)]
+        ],
+        "geography": [
+            [(14, 116, 144), (37, 99, 235), (217, 119, 6), (124, 58, 237)],
+            [(2, 132, 199), (30, 64, 175), (180, 83, 9), (109, 40, 217)]
+        ],
+        "sports": [
+            [(225, 29, 72), (234, 88, 12), (37, 99, 235), (250, 204, 21)],
+            [(220, 38, 38), (249, 115, 22), (29, 78, 216), (202, 138, 4)]
+        ],
+        "culture": [
+            [(190, 18, 60), (217, 119, 6), (124, 45, 18), (147, 51, 234)],
+            [(225, 29, 72), (202, 138, 4), (146, 64, 14), (126, 34, 206)]
+        ],
+        "general": [
+            [(225, 29, 72), (37, 99, 235), (147, 51, 234), (234, 88, 12)],
+            [(219, 39, 119), (2, 132, 199), (124, 58, 237), (217, 119, 6)]
+        ]
     }
-    spec = text_layout if isinstance(text_layout, dict) else {}
-    header_area = _safe_text_area(spec.get("header"), fallback_layout["header"])
-    question_area = _safe_text_area(spec.get("question"), fallback_layout["question"])
-    footer_area = _safe_text_area(spec.get("footer"), fallback_layout["footer"])
-    option_specs = spec.get("options", [])
-    if not isinstance(option_specs, list) or len(option_specs) != 4:
-        option_specs = fallback_layout["options"]
-    option_areas = [
-        _safe_text_area(option_specs[i], fallback_layout["options"][i]) for i in range(4)
-    ]
+    category_key = str(category or "general").lower()
+    if "history" in category_key: topic_key = "history"
+    elif "science" in category_key: topic_key = "science"
+    elif "space" in category_key or "astronomy" in category_key: topic_key = "space"
+    elif "geograph" in category_key: topic_key = "geography"
+    elif "sport" in category_key: topic_key = "sports"
+    elif any(k in category_key for k in ("culture", "art", "literature")): topic_key = "culture"
+    else: topic_key = "general"
+    colors = random.choice(topic_palette_map[topic_key])
+    labels = ["A", "B", "C", "D"]
 
-    # Text is the only content Python adds to the AI artwork.
-    _draw_text_in_area(draw, "QUIZ TIME!", header_area,  58,
-                       telugu=False, fill=(255, 224, 150, 255), max_lines=1)
-    _draw_text_in_area(draw, question, question_area, 54,
-                       telugu=True, fill=(255, 255, 255, 255), max_lines=6)
+    title_font = get_font(64, telugu=False)
+    label_font = get_font(44, telugu=False)
+    footer_font = get_font(40, telugu=False)
 
-    labels = ["A.", "B.", "C.", "D."]
-    for i, option in enumerate(opts[:4]):
-        _draw_text_in_area(
-            draw, f"{labels[i]}  {option}", option_areas[i], 43,
-            telugu=True, fill=(255, 255, 255, 255), max_lines=3
-        )
+    draw_decorative_stickers(draw)
 
-    _draw_text_in_area(draw, "మీ సమాధానాన్ని కామెంట్ చేయండి! 👇", footer_area, 36,
-                       telugu=True, fill=(255, 232, 170, 255), max_lines=2)
+    if layout_theme == "split_character_right":
+        q_font = get_font(42, telugu=True)
+        opt_font = get_font(36, telugu=True)
+        draw.rounded_rectangle([(430, 175), (990, 295)], radius=30, fill=(250, 204, 21, 255), outline=(120, 53, 15, 255), width=7)
+        draw.text((710, 235), "QUIZ TIME!", fill=(30, 27, 75, 255), font=title_font, anchor="mm")
+        wrapped_q = textwrap.fill(question, width=18)
+        draw_dashed_rounded_rect(draw, [(420, 340), (1000, 740)], radius=35, fill=(255, 255, 255, 235), outline=(147, 51, 234, 255), width=6)
+        draw.multiline_text((710, 540), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
+        for i in range(4):
+            y1 = 785 + (i * 150)
+            y2 = y1 + 120
+            draw.rounded_rectangle([(420, y1), (1000, y2)], radius=60, fill=(255, 255, 255, 240), outline=colors[i], width=6)
+            draw.ellipse([(432, y1 + 10), (532, y2 - 10)], fill=colors[i])
+            draw.text((482, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            draw.text((552, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=20, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
+        draw.rounded_rectangle([(130, 1490), (890, 1605)], radius=32, fill=(250, 204, 21, 255), outline=(220, 38, 38, 255), width=5)
+        draw.text((510, 1547), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
 
-    img.convert("RGB").save(output_path, quality=95)
-    print(f"Quiz image rendered: AI template from {bg_provider}; Python added text only.")
+    elif layout_theme == "split_character_left":
+        q_font = get_font(42, telugu=True)
+        opt_font = get_font(36, telugu=True)
+        draw.rounded_rectangle([(80, 175), (650, 295)], radius=30, fill=(255, 107, 0, 255), outline=(255, 255, 255, 255), width=6)
+        draw.text((365, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
+        wrapped_q = textwrap.fill(question, width=18)
+        draw_dashed_rounded_rect(draw, [(75, 340), (665, 740)], radius=35, fill=(255, 255, 255, 235), outline=(37, 99, 235, 255), width=6)
+        draw.multiline_text((370, 540), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
+        for i in range(4):
+            y1 = 785 + (i * 150)
+            y2 = y1 + 120
+            draw.rounded_rectangle([(75, y1), (665, y2)], radius=60, fill=(255, 255, 255, 240), outline=colors[i], width=6)
+            draw.ellipse([(87, y1 + 10), (187, y2 - 10)], fill=colors[i])
+            draw.text((137, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            draw.text((207, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=20, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
+        draw.rounded_rectangle([(150, 1490), (910, 1605)], radius=32, fill=(250, 204, 21, 255), outline=(37, 99, 235, 255), width=5)
+        draw.text((530, 1547), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
+
+    elif layout_theme in ("top_hero_grid", "floating_islands_2x2"):
+        q_font = get_font(46, telugu=True)
+        draw.rounded_rectangle([(240, 155), (840, 255)], radius=30, fill=(250, 204, 21, 245), outline=(255, 255, 255, 255), width=5)
+        draw.text((540, 205), "QUIZ TIME!", fill=(20, 20, 20, 255), font=get_font(56, False), anchor="mm")
+        wrapped_q = textwrap.fill(question, width=25)
+        draw.rounded_rectangle([(100, 670), (980, 960)], radius=36, fill=(255, 255, 255, 238), outline=(234, 88, 12, 255), width=7)
+        draw.multiline_text((540, 815), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
+        grid_coords = [(95, 1005, 520, 1185), (555, 1005, 980, 1185), (95, 1220, 520, 1400), (555, 1220, 980, 1400)]
+        for i in range(4):
+            x1, y1, x2, y2 = grid_coords[i]
+            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 240), outline=colors[i], width=6)
+            draw.ellipse([(x1 + 14, y1 + 42), (x1 + 102, y1 + 130)], fill=colors[i])
+            draw.text((x1 + 58, y1 + 86), labels[i], fill=(255, 255, 255), font=get_font(42, False), anchor="mm")
+            draw.multiline_text((x1 + 120, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(20, 20, 20), font=get_font(35, True), anchor="lm", spacing=6)
+        draw.rounded_rectangle([(160, 1470), (920, 1580)], radius=32, fill=(250, 204, 21, 255))
+        draw.text((540, 1525), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
+
+    elif layout_theme == "bottom_hero_top_q":
+        q_font = get_font(46, telugu=True)
+        draw.rounded_rectangle([(240, 150), (840, 245)], radius=30, fill=(225, 29, 72, 250), outline=(255, 255, 255, 255), width=5)
+        draw.text((540, 197), "QUIZ TIME!", fill=(255, 255, 255, 255), font=get_font(54, False), anchor="mm")
+        wrapped_q = textwrap.fill(question, width=25)
+        draw.rounded_rectangle([(100, 280), (980, 560)], radius=36, fill=(255, 255, 255, 238), outline=(37, 99, 235, 255), width=7)
+        draw.multiline_text((540, 420), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
+        grid_coords = [(95, 595, 520, 765), (555, 595, 980, 765), (95, 795, 520, 965), (555, 795, 980, 965)]
+        for i in range(4):
+            x1, y1, x2, y2 = grid_coords[i]
+            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 240), outline=colors[i], width=6)
+            draw.ellipse([(x1 + 14, y1 + 38), (x1 + 98, y1 + 122)], fill=colors[i])
+            draw.text((x1 + 56, y1 + 80), labels[i], fill=(255, 255, 255), font=get_font(40, False), anchor="mm")
+            draw.multiline_text((x1 + 115, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(20, 20, 20), font=get_font(34, True), anchor="lm", spacing=6)
+        draw.rounded_rectangle([(160, 1500), (920, 1605)], radius=32, fill=(250, 204, 21, 255))
+        draw.text((540, 1552), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
+
+    elif layout_theme in ("neon_cyber_arena", "festival_lantern_glow"):
+        q_font = get_font(50, telugu=True)
+        opt_font = get_font(44, telugu=True)
+        draw.rounded_rectangle([(200, 175), (880, 295)], radius=45, fill=(147, 51, 234, 255), outline=(250, 204, 21, 255), width=6)
+        draw.text((540, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
+        wrapped_q = textwrap.fill(question, width=23)
+        draw.rounded_rectangle([(105, 360), (975, 730)], radius=40, fill=(15, 23, 42, 220), outline=(56, 189, 248, 255), width=7)
+        draw.multiline_text((540, 545), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
+        for i in range(4):
+            y1 = 795 + (i * 165)
+            y2 = y1 + 130
+            draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(30, 41, 59, 225), outline=colors[i], width=6)
+            draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
+            draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(255, 255, 255), font=opt_font, anchor="lm")
+        draw.rounded_rectangle([(160, 1505), (920, 1620)], radius=35, fill=(56, 189, 248, 255))
+        draw.text((540, 1562), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
+
+    elif layout_theme in ("golden_royal_frame", "comic_pop_art"):
+        q_font = get_font(50, telugu=True)
+        opt_font = get_font(44, telugu=True)
+        draw.rectangle([(210, 175), (870, 295)], fill=(250, 204, 21, 255), outline=(15, 23, 42, 255), width=8)
+        draw.text((540, 235), "QUIZ TIME!", fill=(15, 23, 42, 255), font=title_font, anchor="mm")
+        wrapped_q = textwrap.fill(question, width=23)
+        draw.rectangle([(112, 368), (982, 738)], fill=(15, 23, 42, 255))
+        draw.rectangle([(100, 356), (970, 726)], fill=(255, 255, 255, 240), outline=(225, 29, 72, 255), width=7)
+        draw.multiline_text((535, 541), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
+        for i in range(4):
+            y1 = 795 + (i * 165)
+            y2 = y1 + 128
+            draw.rectangle([(126, y1 + 8), (966, y2 + 8)], fill=(15, 23, 42, 255))
+            draw.rectangle([(118, y1), (958, y2)], fill=(255, 255, 255, 240), outline=colors[i], width=6)
+            draw.rectangle([(118, y1), (225, y2)], fill=colors[i])
+            draw.text((171, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            draw.text((255, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(15, 23, 42), font=opt_font, anchor="lm")
+        draw.rectangle([(160, 1505), (920, 1615)], fill=(225, 29, 72, 255), outline=(255, 255, 255, 255), width=6)
+        draw.text((540, 1560), "Comment your answer!", fill=(255, 255, 255, 255), font=footer_font, anchor="mm")
+
+    else:
+        q_font = get_font(50, telugu=True)
+        opt_font = get_font(44, telugu=True)
+        draw.rounded_rectangle([(200, 175), (880, 295)], radius=35, fill=(225, 29, 72, 255), outline=(255, 255, 255, 255), width=6)
+        draw.text((540, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
+        wrapped_q = textwrap.fill(question, width=23)
+        draw_dashed_rounded_rect(draw, [(105, 360), (975, 730)], radius=40, fill=(255, 255, 255, 238), outline=(147, 51, 234, 255), width=7)
+        draw.multiline_text((540, 545), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
+        for i in range(4):
+            y1 = 795 + (i * 165)
+            y2 = y1 + 130
+            draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(255, 255, 255, 240), outline=colors[i], width=6)
+            draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
+            draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
+            draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
+        draw.rounded_rectangle([(160, 1505), (920, 1620)], radius=35, fill=(250, 204, 21, 255), outline=(225, 29, 72, 255), width=5)
+        draw.text((540, 1562), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
+
+    img.convert("RGB").save(output_path)
     return bg_provider
+
+
+async def generate_voice(text, out_audio="voice.mp3", max_retries=4):
+    """Generate Telugu voice with retries for temporary edge-tts/network failures."""
+    last_error = None
+    for attempt in range(1, max_retries + 1):
+        try:
+            communicate = edge_tts.Communicate(text, "te-IN-ShrutiNeural")
+            await communicate.save(out_audio)
+            if os.path.exists(out_audio) and os.path.getsize(out_audio) > 0:
+                return out_audio
+            raise RuntimeError("edge-tts completed without creating a valid audio file")
+        except Exception as exc:
+            last_error = exc
+            print(f"edge-tts attempt {attempt}/{max_retries} failed: {exc}")
+            if os.path.exists(out_audio):
+                try:
+                    os.remove(out_audio)
+                except OSError:
+                    pass
+            if attempt < max_retries:
+                await asyncio.sleep(min(2 ** attempt, 10))
+    raise RuntimeError(f"edge-tts failed after {max_retries} attempts: {last_error}") from last_error
+
 
 def create_video(image_path="quiz_card.png", audio_path="voice.mp3", bg_music_path=None, video_path="final_reel.mp4"):
     if bg_music_path and os.path.exists(bg_music_path):
@@ -992,7 +1094,7 @@ def main():
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
         # 2. Generate topic-matched background, layout family, colors and decorations.
-        bg_provider = create_quiz_image(question, opts, meta["image_prompt"], chosen_layout, detected_topic, text_layout=meta.get("text_layout"))
+        bg_provider = create_quiz_image(question, opts, meta["image_prompt"], chosen_layout, detected_topic)
 
         # 3. Generate Telugu Voice & Distinct Multi-Track BG Music per Reel
         voice_text = (
