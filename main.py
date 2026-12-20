@@ -1,914 +1,676 @@
 import os
+import io
 import json
 import time
-import base64
+import math
 import random
-import struct
+import asyncio
 import textwrap
 import subprocess
-import asyncio
+import base64
 import requests
 import pandas as pd
 import edge_tts
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
-# Environment Variables from GitHub Secrets
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
-CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID")
-CF_API_TOKEN = os.getenv("CF_API_TOKEN")
-HF_TOKEN = os.getenv("HF_TOKEN")
-IG_ACCESS_TOKEN = os.getenv("IG_ACCESS_TOKEN")
-IG_USER_ID = os.getenv("IG_USER_ID")
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
-GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
-GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY")
+# ==========================================
+# CONFIGURATION & ENVIRONMENT VARIABLES
+# ==========================================
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
+CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID", "").strip()
+CF_API_TOKEN = os.getenv("CF_API_TOKEN", "").strip()
+HF_TOKEN = os.getenv("HF_TOKEN", "").strip()
 
+IG_ACCESS_TOKEN = os.getenv("IG_ACCESS_TOKEN", "").strip()
+IG_USER_ID = os.getenv("IG_USER_ID", "").strip()
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
+GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
+
+INSTAGRAM_USERNAME = "@quiz.time__"
 EXCEL_FILE = "questions.xlsx"
 STATE_FILE = "state.json"
 
+FONT_PATHS = [
+    "/usr/share/fonts/truetype/noto/NotoSansTelugu-Bold.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansTelugu-Regular.ttf",
+    "/usr/share/fonts/truetype/lohit-telugu/Lohit-Telugu.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+]
 
-def send_telegram(message):
-    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
-        return
-    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
-    try:
-        requests.post(url, json={"chat_id": TELEGRAM_CHAT_ID, "text": message}, timeout=15)
-    except Exception as e:
-        print(f"Telegram Error: {e}")
+ART_STYLES = [
+    "3D Pixar Animation Style, vibrant colors, cinematic lighting",
+    "Studio Ghibli anime aesthetic, lush painterly background, soft glow",
+    "Cyberpunk neon digital art, futuristic glowing accents, dynamic atmosphere",
+    "Royal Indian heritage miniature painting fusion, intricate cultural motifs",
+    "Ultra-detailed Unreal Engine 5 fantasy landscape, dramatic depth",
+    "Clean modern flat vector illustration, bold geometric shapes",
+    "Watercolor and ink storybook art, soft artistic textures",
+    "Sci-fi holographic cosmic nebula, glowing particles, deep space",
+    "Origami paper-cut layered 3D craft art, soft studio shadows",
+    "Cinematic golden hour oil painting, rich warm brushstrokes"
+]
 
+LAYOUTS = [
+    "classic_center_card",
+    "split_character_right",
+    "neon_cyber_arena",
+    "floating_glass_panels",
+    "royal_gold_frame",
+    "top_banner_bottom_grid",
+    "minimal_dark_spotlight",
+    "gradient_pill_stack",
+    "cosmic_quiz_board",
+    "editorial_magazine_card",
+    "arcade_retro_screen",
+    "emerald_heritage_card"
+]
 
-def get_font(size, telugu=False):
-    if telugu:
-        telugu_fonts = [
-            ("BalooTammudu2-Bold.ttf", "https://github.com/google/fonts/raw/main/ofl/balootammudu2/BalooTammudu2%5Bwght%5D.ttf", 700),
-            ("Ramabhadra-Regular.ttf", "https://github.com/google/fonts/raw/main/ofl/ramabhadra/Ramabhadra-Regular.ttf", None),
-            ("NTR-Regular.ttf", "https://github.com/google/fonts/raw/main/ofl/ntr/NTR-Regular.ttf", None),
-            ("Mallanna-Regular.ttf", "https://github.com/google/fonts/raw/main/ofl/mallanna/Mallanna-Regular.ttf", None),
-            ("Mandali-Regular.ttf", "https://github.com/google/fonts/raw/main/ofl/mandali/Mandali-Regular.ttf", None),
-            ("NotoSansTelugu-Bold.ttf", "https://github.com/google/fonts/raw/main/ofl/notosanstelugu/NotoSansTelugu%5Bwdth%2Cwght%5D.ttf", 700)
-        ]
-        random.shuffle(telugu_fonts)
+MUSIC_STYLES = [
+    {"name": "Upbeat Game Show", "tempo": 128, "program": 80, "scale": [60, 62, 64, 67, 69, 72]},
+    {"name": "Indian Classical Fusion", "tempo": 105, "program": 104, "scale": [60, 61, 64, 65, 67, 68, 71, 72]},
+    {"name": "Suspenseful Quiz", "tempo": 115, "program": 48, "scale": [57, 58, 60, 62, 64, 65, 69]},
+    {"name": "Chill Lo-Fi Study", "tempo": 85, "program": 4, "scale": [60, 63, 65, 67, 70, 72]},
+    {"name": "Energetic Synthwave", "tempo": 122, "program": 81, "scale": [57, 60, 62, 64, 67, 69]},
+    {"name": "Marimba Puzzle", "tempo": 118, "program": 12, "scale": [60, 64, 67, 69, 72, 76]}
+]
 
-        for font_file, url, weight in telugu_fonts:
-            if not os.path.exists(font_file):
-                try:
-                    res = requests.get(url, timeout=20)
-                    if res.status_code == 200 and len(res.content) > 10000:
-                        with open(font_file, "wb") as f:
-                            f.write(res.content)
-                except Exception as e:
-                    print(f"Font download warning ({font_file}): {e}")
+AP_TS_LOCATIONS = [
+    {"name": "Hyderabad, Telangana", "id": "106012066106635"},
+    {"name": "Visakhapatnam, Andhra Pradesh", "id": "112058512142758"},
+    {"name": "Vijayawada, Andhra Pradesh", "id": "108152395875625"},
+    {"name": "Tirupati, Andhra Pradesh", "id": "103133106391882"},
+    {"name": "Warangal, Telangana", "id": "108624869164207"},
+    {"name": "Guntur, Andhra Pradesh", "id": "107668792593731"}
+]
 
-            if os.path.exists(font_file):
-                try:
-                    font = ImageFont.truetype(font_file, size)
-                    if weight:
-                        try:
-                            font.set_variation_by_axes([weight])
-                        except Exception:
-                            pass
-                    return font
-                except Exception as e:
-                    print(f"Font load warning ({font_file}): {e}")
-
-        try:
-            out = subprocess.check_output(["fc-list", ":lang=te", "file"]).decode().splitlines()
-            for line in out:
-                path = line.split(":")[0].strip()
-                if "Bold" in path and path.endswith((".ttf", ".otf")):
-                    return ImageFont.truetype(path, size)
-            if out:
-                return ImageFont.truetype(out[0].split(":")[0].strip(), size)
-        except Exception as e:
-            print(f"System Telugu font lookup warning: {e}")
-
-    return ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
-
-
-def find_soundfont():
-    search_dirs = ["/usr/share/sounds/sf2", "/usr/share/soundfonts"]
-    for d in search_dirs:
-        if os.path.exists(d):
-            for root, _, files in os.walk(d):
-                for file in files:
-                    if file.endswith(".sf2"):
-                        return os.path.join(root, file)
-    return None
+# ==========================================
+# HELPER FUNCTIONS
+# ==========================================
+def get_font(size):
+    for path in FONT_PATHS:
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size)
+            except Exception:
+                continue
+    return ImageFont.load_default()
 
 
-def generate_unique_bg_music(question_index, out_wav="bg_music.wav", duration_sec=40):
-    midi_path = "temp_tune.mid"
-    sf2_path = find_soundfont()
-    if not sf2_path:
-        return None, "None"
-
-    rng = random.Random(f"{question_index}-{time.time()}")
-
-    styles = [
-        {
-            "name": "Upbeat Game Show",
-            "scale": [60, 62, 64, 67, 69, 72, 74, 76],
-            "bass_root": [48, 43, 45, 41],
-            "lead_inst": 12,
-            "pad_inst": 4,
-            "tempo_us": 440000,
-            "rhythm": [240, 240, 480, 240, 240, 480]
-        },
-        {
-            "name": "Suspense Countdown",
-            "scale": [57, 60, 62, 64, 67, 69, 72, 74],
-            "bass_root": [45, 41, 48, 43],
-            "lead_inst": 11,
-            "pad_inst": 48,
-            "tempo_us": 520000,
-            "rhythm": [480, 240, 240, 480, 480]
-        },
-        {
-            "name": "Indian Classical Fusion",
-            "scale": [60, 61, 64, 65, 67, 68, 71, 72],
-            "bass_root": [48, 48, 43, 48],
-            "lead_inst": 104,
-            "pad_inst": 108,
-            "tempo_us": 500000,
-            "rhythm": [240, 480, 240, 240, 240, 480]
-        },
-        {
-            "name": "Happy Acoustic Folk",
-            "scale": [65, 67, 69, 72, 74, 77, 79, 81],
-            "bass_root": [41, 48, 45, 46],
-            "lead_inst": 24,
-            "pad_inst": 0,
-            "tempo_us": 460000,
-            "rhythm": [240, 240, 240, 240, 480, 480]
-        },
-        {
-            "name": "Future Synth Quiz",
-            "scale": [64, 67, 69, 71, 74, 76, 79, 81],
-            "bass_root": [40, 45, 47, 43],
-            "lead_inst": 81,
-            "pad_inst": 88,
-            "tempo_us": 420000,
-            "rhythm": [240, 240, 240, 480, 240, 480]
-        },
-        {
-            "name": "Playful Music Box",
-            "scale": [62, 64, 66, 69, 71, 74, 76, 78],
-            "bass_root": [50, 45, 47, 43],
-            "lead_inst": 10,
-            "pad_inst": 46,
-            "tempo_us": 540000,
-            "rhythm": [360, 120, 480, 360, 120, 480]
-        }
-    ]
-
-    chosen_style = styles[question_index % len(styles)]
-    scale = chosen_style["scale"]
-    rhythm = chosen_style["rhythm"]
-    tempo_us = chosen_style["tempo_us"] + rng.randint(-30000, 30000)
-
-    def var_len(val):
-        buf = [val & 0x7F]
-        while val >> 7:
-            val >>= 7
-            buf.append((val & 0x7F) | 0x80)
-        return bytes(reversed(buf))
-
-    t0 = bytearray()
-    t0 += b"\x00\xFF\x51\x03" + tempo_us.to_bytes(3, "big")
-    t0 += b"\x00\xC0" + bytes([chosen_style["lead_inst"]])
-
-    motif = [rng.choice(scale) for _ in range(len(rhythm))]
-    elapsed_ticks = 0
-    target_ticks = int((duration_sec * 1_000_000 / tempo_us) * 480) + 960
-    step_idx = 0
-
-    while elapsed_ticks < target_ticks:
-        if step_idx % len(rhythm) == 0 and step_idx > 0:
-            motif[rng.randint(0, len(motif) - 1)] = rng.choice(scale)
-        note = motif[step_idx % len(motif)]
-        dur = rhythm[step_idx % len(rhythm)]
-        vel = 112 if step_idx % 2 == 0 else 88
-        t0 += b"\x00\x90" + bytes([note, vel])
-        t0 += var_len(dur) + b"\x80" + bytes([note, 0])
-        elapsed_ticks += dur
-        step_idx += 1
-    t0 += b"\x00\xFF\x2F\x00"
-
-    t1 = bytearray()
-    t1 += b"\x00\xC1" + bytes([chosen_style["pad_inst"]])
-    bass_notes = chosen_style["bass_root"]
-    b_elapsed = 0
-    b_idx = 0
-    while b_elapsed < target_ticks:
-        b_note = bass_notes[b_idx % len(bass_notes)]
-        b_dur = 960
-        t1 += b"\x00\x91" + bytes([b_note, 72])
-        t1 += b"\x00\x91" + bytes([b_note + 7, 62])
-        t1 += var_len(b_dur) + b"\x81" + bytes([b_note, 0])
-        t1 += b"\x00\x81" + bytes([b_note + 7, 0])
-        b_elapsed += b_dur
-        b_idx += 1
-    t1 += b"\x00\xFF\x2F\x00"
-
-    header = b"MThd" + struct.pack(">IHHH", 6, 1, 2, 480)
-    track0 = b"MTrk" + struct.pack(">I", len(t0)) + bytes(t0)
-    track1 = b"MTrk" + struct.pack(">I", len(t1)) + bytes(t1)
-
-    with open(midi_path, "wb") as f:
-        f.write(header + track0 + track1)
-
-    try:
-        subprocess.run(
-            ["fluidsynth", "-ni", "-g", "1.6", sf2_path, midi_path, "-F", out_wav, "-r", "44100"],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
-        if os.path.exists(out_wav) and os.path.getsize(out_wav) > 10000:
-            return out_wav, chosen_style["name"]
-    except Exception as e:
-        print(f"FluidSynth error: {e}")
-    return None, "None"
+def load_state():
+    if os.path.exists(STATE_FILE):
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {"last_index": -1}
 
 
-def parse_clean_json(raw_text):
-    cleaned = raw_text.replace("```json", "").replace("```", "").strip()
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start != -1 and end != -1:
-        cleaned = cleaned[start:end + 1]
-    return json.loads(cleaned)
+def save_state(index):
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump({"last_index": index}, f, indent=2)
 
 
-def get_ai_metadata(question, opts, layout_theme, art_style):
-    composition_hint = {
-        "split_character_right": "Place cute 3D Pixar-style Indian school kids thinking with hand on chin on the LEFT side of the vertical frame, leaving the right side slightly cleaner.",
-        "split_character_left": "Place a cute 3D cartoon professor or curious kids looking up with question marks on the RIGHT side of the vertical frame, leaving the left side slightly cleaner.",
-        "top_hero_grid": "Place a vibrant central illustration of the question topic in the TOP 35% of the vertical frame, with soft glowing bokeh below.",
-        "bottom_hero_top_q": "Place a vibrant detailed illustration of the question topic in the BOTTOM 35% of the vertical frame, with bright sky and clouds above.",
-        "neon_cyber_arena": "Futuristic 3D quiz game show studio background with glowing spotlights and floating 3D question marks, deep royal blue and gold colors.",
-        "storybook_dashed": "Bright colorful fantasy storybook landscape with floating glowing lightbulbs and colorful question marks in the background.",
-        "golden_royal_frame": "Luxurious royal palace museum backdrop with warm golden dust particles, marble pillars, and dramatic studio lighting.",
-        "comic_pop_art": "Vibrant retro comic pop-art sunburst background with halftone dots, dynamic action stars, and bright contrasting colors.",
-        "glass_minimalist": "Dreamy pastel aurora gradient sky with soft glowing floating glass spheres and gentle light rays.",
-        "chalkboard_classroom": "Charming animated classroom blackboard background with cute chalk doodles of stars, rockets, globes, and lightbulbs around the edges.",
-        "floating_islands_2x2": "Magical floating sky islands in a bright sunset sky with waterfalls and glowing crystals.",
-        "festival_lantern_glow": "Warm festive evening sky filled with glowing golden floating lanterns, sparkles, and rich twilight colors."
-    }.get(layout_theme, "Vivid colorful vertical background illustration related to the topic.")
+# ==========================================
+# STEP 1: 3-TIER AI METADATA & PROMPT GENERATION
+# ==========================================
+def generate_ai_metadata(question, options, art_style):
+    prompt = f"""You are an expert Telugu Instagram content creator for {INSTAGRAM_USERNAME}.
+Given this Telugu MCQ:
+Question: {question}
+Options: A) {options[0]}, B) {options[1]}, C) {options[2]}, D) {options[3]}
 
-    prompt = f"""
-    You are an expert Telugu Instagram content creator for a viral quiz page called "Quiz Times".
-    Analyze this Telugu MCQ question:
-    Question: {question}
-    Options: A) {opts[0]}, B) {opts[1]}, C) {opts[2]}, D) {opts[3]}
+Return ONLY a valid JSON object (no markdown fences) with these exact keys:
+1. "caption": Engaging Telugu Instagram caption encouraging followers to comment the right option and follow {INSTAGRAM_USERNAME}.
+2. "hashtags": Array of 6 relevant hashtags (mix of Telugu & English like #TeluguQuiz #GeneralKnowledge).
+3. "category": Short English topic category (e.g., "Andhra Pradesh History", "Science", "Geography", "Indian Polity").
+4. "image_prompt": Detailed English visual background prompt tailored specifically to the question topic (e.g., cultural monuments, historical symbols, scientific visuals) in the style of "{art_style}". Ensure the center area is clean/high-contrast for readability, NO text or letters in the background.
+"""
 
-    Return ONLY a valid JSON object with these exact 4 keys:
-    1. "category": The subject category in English (e.g., Science, Geography, History, Sports, GK).
-    2. "image_prompt": "Art Style: {art_style}. Composition: {composition_hint} Subject: Visual elements inspired by the question topic. Strictly NO text, NO letters, NO numbers, NO words in the image."
-    3. "caption": Write a highly engaging, catchy Instagram Reels caption in natural conversational Telugu (2-3 short lines). Start with an attention-grabbing hook/challenge (e.g., '🧠 మీ మెదడుకు ఒక చిన్న పరీక్ష!' or '🤔 90% మంది దీనికి తప్పు సమాధానం చెబుతారు!'), then ask viewers to comment A, B, C, or D below and tag a smart friend. Use expressive emojis. Do NOT reveal the correct answer!
-    4. "hashtags": A string of 6 viral Telugu and English quiz hashtags tailored to the category (3 Telugu hashtags + 3 English hashtags, e.g., "#TeluguQuiz #TeluguGK #QuizTimesTelugu #DailyTrivia #BrainTeaser #GeneralKnowledge").
-    """
-
-    # Tier 1: Google Gemini API (gemini-2.5-flash)
+    # Tier 1: Google Gemini
     if GEMINI_API_KEY:
         try:
-            gemini_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
-            g_res = requests.post(
-                gemini_url,
-                headers={"Content-Type": "application/json"},
-                json={
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"responseMimeType": "application/json"}
-                },
-                timeout=30
-            )
-            if g_res.status_code == 200:
-                g_text = g_res.json()["candidates"][0]["content"]["parts"][0]["text"]
-                data = parse_clean_json(g_text)
-                data["ai_provider"] = "Google Gemini"
-                print("Metadata generated via Tier 1: Google Gemini")
-                return data
-            else:
-                print(f"Gemini HTTP {g_res.status_code}: {g_res.text[:200]}")
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"responseMimeType": "application/json"}
+            }
+            resp = requests.post(url, json=payload, timeout=30)
+            if resp.status_code == 200:
+                text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+                data = json.loads(text)
+                return data, "Gemini 2.5 Flash"
         except Exception as e:
-            print(f"Gemini failed, falling back to Groq: {e}")
+            print(f"[Tier 1 Gemini Metadata Failed]: {e}")
 
-    # Tier 2: Groq API
+    # Tier 2: Groq AI
     if GROQ_API_KEY:
         try:
-            res = requests.post(
-                "https://api.groq.com/openai/v1/chat/completions",
-                headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-                json={
-                    "model": "openai/gpt-oss-120b",
-                    "messages": [{"role": "user", "content": prompt}],
-                    "response_format": {"type": "json_object"}
-                },
-                timeout=30
-            )
-            if res.status_code == 200:
-                data = parse_clean_json(res.json()["choices"][0]["message"]["content"])
-                data["ai_provider"] = "Groq AI"
-                print("Metadata generated via Tier 2: Groq AI")
-                return data
-            else:
-                print(f"Groq HTTP {res.status_code}: {res.text[:200]}")
+            url = "https://api.groq.com/openai/v1/chat/completions"
+            headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}
+            payload = {
+                "model": "llama-3.3-70b-versatile",
+                "messages": [{"role": "user", "content": prompt}],
+                "response_format": {"type": "json_object"}
+            }
+            resp = requests.post(url, headers=headers, json=payload, timeout=30)
+            if resp.status_code == 200:
+                text = resp.json()["choices"][0]["message"]["content"]
+                data = json.loads(text)
+                return data, "Groq Llama-3.3-70B"
         except Exception as e:
-            print(f"Groq failed, falling back to OpenRouter: {e}")
+            print(f"[Tier 2 Groq Metadata Failed]: {e}")
 
-    # Tier 3: OpenRouter Free API
-    res = requests.post(
-        "https://openrouter.ai/api/v1/chat/completions",
-        headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json"},
-        json={
-            "model": "openrouter/free",
-            "messages": [{"role": "user", "content": prompt + " Respond ONLY with raw JSON."}]
-        },
-        timeout=45
-    )
-    if res.status_code != 200:
-        raise Exception(f"All AI providers failed. OpenRouter ({res.status_code}): {res.text}")
-
-    data = parse_clean_json(res.json()["choices"][0]["message"]["content"])
-    data["ai_provider"] = "OpenRouter AI"
-    print("Metadata generated via Tier 3: OpenRouter AI")
-    return data
-
-
-def generate_gradient_fallback(output_path="bg.jpg"):
-    palettes = [
-        ((30, 58, 138), (124, 58, 237)),
-        ((15, 118, 110), (3, 105, 161)),
-        ((153, 27, 27), (180, 83, 9)),
-        ((67, 56, 202), (190, 24, 93)),
-        ((88, 28, 135), (30, 27, 75)),
-        ((180, 83, 9), (126, 34, 206)),
-        ((17, 94, 89), (49, 46, 129))
-    ]
-    c1, c2 = random.choice(palettes)
-    img = Image.new("RGB", (1080, 1920))
-    draw = ImageDraw.Draw(img)
-    for y in range(1920):
-        ratio = y / 1920
-        r = int(c1[0] * (1 - ratio) + c2[0] * ratio)
-        g = int(c1[1] * (1 - ratio) + c2[1] * ratio)
-        b = int(c1[2] * (1 - ratio) + c2[2] * ratio)
-        draw.line([(0, y), (1080, y)], fill=(r, g, b))
-
-    overlay = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
-    odraw = ImageDraw.Draw(overlay)
-    for _ in range(18):
-        rx, ry, radius = random.randint(-100, 1080), random.randint(-100, 1920), random.randint(70, 280)
-        odraw.ellipse([(rx - radius, ry - radius), (rx + radius, ry + radius)], fill=(255, 255, 255, 26))
-    Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB").save(output_path)
-
-
-def download_background_image(image_prompt, output_path="bg.jpg"):
-    encoded_prompt = requests.utils.quote(image_prompt)
-    poll_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
-    for _ in range(2):
+    # Tier 3: OpenRouter
+    if OPENROUTER_API_KEY:
         try:
-            bg_res = requests.get(poll_url, timeout=25)
-            if bg_res.status_code == 200 and len(bg_res.content) > 5000:
-                with open(output_path, "wb") as f:
-                    f.write(bg_res.content)
-                Image.open(output_path).verify()
-                print("Background image generated via Tier 1: Pollinations.ai")
-                return "Pollinations.ai"
-        except Exception:
-            pass
-        time.sleep(2)
+            url = "https://openrouter.ai/api/v1/chat/completions"
+            headers = {"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json"}
+            payload = {
+                "model": "meta-llama/llama-3.1-8b-instruct:free",
+                "messages": [{"role": "user", "content": prompt}]
+            }
+            resp = requests.post(url, headers=headers, json=payload, timeout=30)
+            if resp.status_code == 200:
+                text = resp.json()["choices"][0]["message"]["content"]
+                text = text.replace("```json", "").replace("```", "").strip()
+                data = json.loads(text)
+                return data, "OpenRouter"
+        except Exception as e:
+            print(f"[Tier 3 OpenRouter Metadata Failed]: {e}")
 
+    # Fallback Metadata
+    fallback = {
+        "caption": f"{question}\n\nమీ సమాధానాన్ని కింద కామెంట్ చేయండి! 👇 ప్రతిరోజూ ఇలాంటి మరిన్ని క్విజ్ ప్రశ్నల కోసం {INSTAGRAM_USERNAME} పేజీని ఫాలో అవ్వండి! ✨",
+        "hashtags": ["#TeluguQuiz", "#GeneralKnowledge", "#TeluguFacts", "#CompetitiveExams", "#APPSC", "#TSPSC"],
+        "category": "General Knowledge",
+        "image_prompt": f"Rich cultural and educational thematic background, {art_style}, clean high-contrast center, no text"
+    }
+    return fallback, "Default Fallback"
+
+
+# ==========================================
+# STEP 2A: DYNAMIC TOPIC-BASED GEMINI FULL TEMPLATE GENERATOR (FIRST PREFERENCE)
+# ==========================================
+def verify_telugu_template_with_gemini(image_path, question, options):
+    """Uses Gemini Vision to verify that the generated full template contains accurate Telugu text without gibberish."""
+    if not GEMINI_API_KEY or not os.path.exists(image_path):
+        return False
+    try:
+        with open(image_path, "rb") as f:
+            b64_img = base64.b64encode(f.read()).decode("utf-8")
+
+        check_prompt = f"""Inspect this quiz poster image carefully.
+Expected Telugu Question: {question}
+Expected Options:
+A: {options[0]}
+B: {options[1]}
+C: {options[2]}
+D: {options[3]}
+
+Check if:
+1. All Telugu text (question and 4 options) is clearly readable and matches the expected text without severe spelling corruption, missing letters, or garbled symbols.
+2. All 4 options (A, B, C, D) are present and properly aligned.
+
+Reply with ONLY "YES" if it passes quality inspection, or "NO" if there are spelling mistakes, garbled Telugu glyphs, or missing options."""
+
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+        payload = {
+            "contents": [{
+                "parts": [
+                    {"text": check_prompt},
+                    {"inlineData": {"mimeType": "image/png", "data": b64_img}}
+                ]
+            }]
+        }
+        resp = requests.post(url, json=payload, timeout=30)
+        if resp.status_code == 200:
+            answer = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip().upper()
+            print(f"[Gemini Vision OCR Check Result]: {answer}")
+            return "YES" in answer
+    except Exception as e:
+        print(f"[Gemini Vision Check Error]: {e}")
+    return False
+
+
+def try_generate_gemini_full_template(question, options, category, art_style, output_path="quiz_card.png"):
+    """Generates a dynamic, topic-matched 1080x1920 quiz template without fixed color constraints."""
+    if not GEMINI_API_KEY:
+        return False, None
+
+    full_prompt = f"""Create a visually captivating vertical 9:16 (1080x1920) Instagram Quiz Reel poster tailored dynamically to the question's topic: "{category}".
+
+Creative Direction & Dynamic Color Palette:
+- Do NOT stick to any single fixed color scheme. Automatically choose fresh, vibrant, topic-appropriate colors, textures, decorative frames, and artistic styling inspired by "{category}" and "{art_style}".
+- Surround the borders and outer edges with rich thematic illustrations, symbols, or scenery directly related to the question's subject while keeping the central card area clean and high-contrast so all text pops out with maximum readability.
+
+Required Poster Layout & Exact Text:
+1. Top Header: A prominent, stylish badge at the top reading "QUIZ TIME".
+2. Question Card: A central, high-contrast framed card displaying the exact Telugu question in crisp, bold, easily readable Telugu script:
+"{question}"
+3. Four Option Boxes: Directly below the question card, 4 neatly aligned, distinct option boxes with clear A, B, C, D badges displaying the exact Telugu options:
+A) {options[0]}
+B) {options[1]}
+C) {options[2]}
+D) {options[3]}
+4. Footer Call-to-Action & Page Branding: Below the 4 options at the bottom, display a clear call-to-action line reading "సరైన సమాధానాన్ని కామెంట్ చేయండి! 👇" and right below or beside it, display the Instagram handle "{INSTAGRAM_USERNAME}" clearly.
+
+Typography Rule: Render every Telugu character, vowel sign (గుణింతాలు), and conjunct consonant (ఒత్తులు) accurately, sharply, and legibly with strong contrast against its box background."""
+
+    gemini_image_endpoints = [
+        ("Gemini 2.5 Flash Image", f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key={GEMINI_API_KEY}", "gemini"),
+        ("Gemini Imagen 3", f"https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key={GEMINI_API_KEY}", "imagen")
+    ]
+
+    for model_label, url, api_type in gemini_image_endpoints:
+        try:
+            print(f"[Trying Full Template Generation]: {model_label}...")
+            img_bytes = None
+            if api_type == "gemini":
+                payload = {
+                    "contents": [{"parts": [{"text": full_prompt}]}],
+                    "generationConfig": {
+                        "responseModalities": ["IMAGE"],
+                        "imageConfig": {"aspectRatio": "9:16"}
+                    }
+                }
+                resp = requests.post(url, json=payload, timeout=60)
+                if resp.status_code == 200:
+                    parts = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                    for part in parts:
+                        if "inlineData" in part:
+                            img_bytes = base64.b64decode(part["inlineData"]["data"])
+                            break
+                else:
+                    print(f"[{model_label} HTTP {resp.status_code}]: {resp.text[:200]}")
+            else:
+                payload = {
+                    "instances": [{"prompt": full_prompt}],
+                    "parameters": {"sampleCount": 1, "aspectRatio": "9:16"}
+                }
+                resp = requests.post(url, json=payload, timeout=60)
+                if resp.status_code == 200:
+                    preds = resp.json().get("predictions", [])
+                    if preds and "bytesBase64Encoded" in preds[0]:
+                        img_bytes = base64.b64decode(preds[0]["bytesBase64Encoded"])
+                else:
+                    print(f"[{model_label} HTTP {resp.status_code}]: {resp.text[:200]}")
+
+            if img_bytes:
+                temp_path = "temp_gemini_template.png"
+                img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+                img = img.resize((1080, 1920), Image.Resampling.LANCZOS)
+                img.save(temp_path)
+
+                # Quality Gate: Verify Telugu spelling & readability via Gemini Vision
+                if verify_telugu_template_with_gemini(temp_path, question, options):
+                    img.save(output_path)
+                    if os.path.exists(temp_path):
+                        os.remove(temp_path)
+                    return True, f"Gemini Dynamic Template ({model_label})"
+                else:
+                    print(f"[{model_label} Rejected]: Telugu OCR verification failed, falling back to main-v2 pipeline.")
+                    if os.path.exists(temp_path):
+                        os.remove(temp_path)
+        except Exception as e:
+            print(f"[{model_label} Exception]: {e}")
+
+    return False, None
+
+
+# ==========================================
+# STEP 2B: EXISTING MAIN-V2 BACKGROUND + PYTHON PIL PIPELINE (AUTOMATIC BACKUP)
+# ==========================================
+def download_background_image(image_prompt, output_path="bg.png"):
+    # 1. Pollinations.ai
+    try:
+        encoded = requests.utils.quote(image_prompt)
+        url = f"https://image.pollinations.ai/prompt/{encoded}?width=1080&height=1920&nologo=true&seed={random.randint(1, 99999)}"
+        resp = requests.get(url, timeout=45)
+        if resp.status_code == 200 and len(resp.content) > 5000:
+            img = Image.open(io.BytesIO(resp.content)).convert("RGB").resize((1080, 1920))
+            img.save(output_path)
+            return "Pollinations.ai + Python PIL"
+    except Exception as e:
+        print(f"[Pollinations Failed]: {e}")
+
+    # 2. Cloudflare Flux
     if CF_ACCOUNT_ID and CF_API_TOKEN:
         try:
-            cf_url = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell"
-            cf_res = requests.post(
-                cf_url,
-                headers={"Authorization": f"Bearer {CF_API_TOKEN}", "Content-Type": "application/json"},
-                json={"prompt": image_prompt, "num_steps": 4},
-                timeout=45
-            )
-            if cf_res.status_code == 200:
-                img_b64 = cf_res.json().get("result", {}).get("image")
-                if img_b64:
-                    with open(output_path, "wb") as f:
-                        f.write(base64.b64decode(img_b64))
-                    Image.open(output_path).verify()
-                    print("Background image generated via Tier 2: Cloudflare Flux")
-                    return "Cloudflare Flux"
-        except Exception:
-            pass
+            url = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+            headers = {"Authorization": f"Bearer {CF_API_TOKEN}"}
+            resp = requests.post(url, headers=headers, json={"prompt": image_prompt}, timeout=45)
+            if resp.status_code == 200:
+                data = resp.json()
+                b64_img = data.get("result", {}).get("image")
+                if b64_img:
+                    img = Image.open(io.BytesIO(base64.b64decode(b64_img))).convert("RGB").resize((1080, 1920))
+                    img.save(output_path)
+                    return "Cloudflare Flux + Python PIL"
+        except Exception as e:
+            print(f"[Cloudflare Flux Failed]: {e}")
 
+    # 3. HuggingFace Flux
     if HF_TOKEN:
         try:
-            hf_url = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
-            hf_res = requests.post(
-                hf_url,
-                headers={"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"},
-                json={"inputs": image_prompt},
-                timeout=45
-            )
-            if hf_res.status_code == 200 and len(hf_res.content) > 5000:
-                with open(output_path, "wb") as f:
-                    f.write(hf_res.content)
-                Image.open(output_path).verify()
-                print("Background image generated via Tier 3: HuggingFace Flux")
-                return "HuggingFace Flux"
-        except Exception:
-            pass
-
-    generate_gradient_fallback(output_path)
-    print("Background image generated via Fallback: Gradient Background")
-    return "Gradient Fallback"
-
-
-def draw_dashed_rounded_rect(draw, box, radius, fill, outline, width=6, dash_len=22, gap_len=14):
-    draw.rounded_rectangle(box, radius=radius, fill=fill)
-    x1, y1, x2, y2 = box[0][0], box[0][1], box[1][0], box[1][1]
-    for x in range(x1 + radius, x2 - radius, dash_len + gap_len):
-        draw.line([(x, y1), (min(x + dash_len, x2 - radius), y1)], fill=outline, width=width)
-        draw.line([(x, y2), (min(x + dash_len, x2 - radius), y2)], fill=outline, width=width)
-    for y in range(y1 + radius, y2 - radius, dash_len + gap_len):
-        draw.line([(x1, y), (x1, min(y + dash_len, y2 - radius))], fill=outline, width=width)
-        draw.line([(x2, y), (x2, min(y + dash_len, y2 - radius))], fill=outline, width=width)
-
-
-def draw_decorative_stickers(draw):
-    sticker_font = get_font(random.randint(70, 100), telugu=False)
-    sticker_colors = [(255, 59, 92, 230), (56, 189, 248, 230), (250, 204, 21, 230), (192, 132, 252, 230)]
-    spots = [(110, 145), (965, 155), (95, 1630), (960, 1615)]
-    for sx, sy in spots:
-        if random.random() > 0.3:
-            sym = random.choice(["?", "!", "★", "✦"])
-            col = random.choice(sticker_colors)
-            draw.text((sx + 4, sy + 4), sym, fill=(0, 0, 0, 140), font=sticker_font, anchor="mm")
-            draw.text((sx, sy), sym, fill=col, font=sticker_font, anchor="mm")
-
-
-def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="quiz_card.png"):
-    bg_provider = download_background_image(image_prompt, "bg.jpg")
-
-    img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920))
-    overlay = Image.new("RGBA", img.size, (0, 0, 0, 50))
-    img = Image.alpha_composite(img, overlay)
-    draw = ImageDraw.Draw(img)
-
-    # 6 Distinct Non-Green Color Palettes (Strictly NO Green)
-    color_palettes = [
-        [(225, 29, 72), (37, 99, 235), (147, 51, 234), (234, 88, 12)],
-        [(219, 39, 119), (2, 132, 199), (124, 58, 237), (217, 119, 6)],
-        [(220, 38, 38), (29, 78, 216), (162, 28, 175), (194, 65, 12)],
-        [(190, 18, 60), (67, 56, 202), (109, 40, 217), (180, 83, 9)],
-        [(239, 68, 68), (14, 165, 233), (168, 85, 247), (245, 158, 11)],
-        [(157, 23, 77), (30, 64, 175), (134, 25, 143), (154, 52, 18)]
-    ]
-    colors = random.choice(color_palettes)
-    labels = ["A", "B", "C", "D"]
-
-    title_font = get_font(64, telugu=False)
-    label_font = get_font(44, telugu=False)
-    footer_font = get_font(40, telugu=False)
-
-    draw_decorative_stickers(draw)
-
-    if layout_theme == "split_character_right":
-        q_font = get_font(42, telugu=True)
-        opt_font = get_font(36, telugu=True)
-        draw.rounded_rectangle([(430, 175), (990, 295)], radius=30, fill=(250, 204, 21, 255), outline=(120, 53, 15, 255), width=7)
-        draw.text((710, 235), "QUIZ TIME!", fill=(30, 27, 75, 255), font=title_font, anchor="mm")
-        wrapped_q = textwrap.fill(question, width=18)
-        draw_dashed_rounded_rect(draw, [(420, 340), (1000, 740)], radius=35, fill=(255, 255, 255, 245), outline=(147, 51, 234, 255), width=6)
-        draw.multiline_text((710, 540), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
-        for i in range(4):
-            y1 = 785 + (i * 150)
-            y2 = y1 + 120
-            draw.rounded_rectangle([(420, y1), (1000, y2)], radius=60, fill=(255, 255, 255, 248), outline=colors[i], width=6)
-            draw.ellipse([(432, y1 + 10), (532, y2 - 10)], fill=colors[i])
-            draw.text((482, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-            draw.text((552, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=20, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
-        draw.rounded_rectangle([(130, 1490), (890, 1605)], radius=32, fill=(250, 204, 21, 255), outline=(220, 38, 38, 255), width=5)
-        draw.text((510, 1547), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
-
-    elif layout_theme == "split_character_left":
-        q_font = get_font(42, telugu=True)
-        opt_font = get_font(36, telugu=True)
-        draw.rounded_rectangle([(80, 175), (650, 295)], radius=30, fill=(255, 107, 0, 255), outline=(255, 255, 255, 255), width=6)
-        draw.text((365, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
-        wrapped_q = textwrap.fill(question, width=18)
-        draw_dashed_rounded_rect(draw, [(75, 340), (665, 740)], radius=35, fill=(255, 255, 255, 245), outline=(37, 99, 235, 255), width=6)
-        draw.multiline_text((370, 540), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
-        for i in range(4):
-            y1 = 785 + (i * 150)
-            y2 = y1 + 120
-            draw.rounded_rectangle([(75, y1), (665, y2)], radius=60, fill=(255, 255, 255, 248), outline=colors[i], width=6)
-            draw.ellipse([(87, y1 + 10), (187, y2 - 10)], fill=colors[i])
-            draw.text((137, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-            draw.text((207, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=20, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
-        draw.rounded_rectangle([(150, 1490), (910, 1605)], radius=32, fill=(250, 204, 21, 255), outline=(37, 99, 235, 255), width=5)
-        draw.text((530, 1547), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
-
-    elif layout_theme in ("top_hero_grid", "floating_islands_2x2"):
-        q_font = get_font(46, telugu=True)
-        draw.rounded_rectangle([(240, 155), (840, 255)], radius=30, fill=(250, 204, 21, 245), outline=(255, 255, 255, 255), width=5)
-        draw.text((540, 205), "QUIZ TIME!", fill=(20, 20, 20, 255), font=get_font(56, False), anchor="mm")
-        wrapped_q = textwrap.fill(question, width=25)
-        draw.rounded_rectangle([(100, 670), (980, 960)], radius=36, fill=(255, 255, 255, 248), outline=(234, 88, 12, 255), width=7)
-        draw.multiline_text((540, 815), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
-        grid_coords = [(95, 1005, 520, 1185), (555, 1005, 980, 1185), (95, 1220, 520, 1400), (555, 1220, 980, 1400)]
-        for i in range(4):
-            x1, y1, x2, y2 = grid_coords[i]
-            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 248), outline=colors[i], width=6)
-            draw.ellipse([(x1 + 14, y1 + 42), (x1 + 102, y1 + 130)], fill=colors[i])
-            draw.text((x1 + 58, y1 + 86), labels[i], fill=(255, 255, 255), font=get_font(42, False), anchor="mm")
-            draw.multiline_text((x1 + 120, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(20, 20, 20), font=get_font(35, True), anchor="lm", spacing=6)
-        draw.rounded_rectangle([(160, 1470), (920, 1580)], radius=32, fill=(250, 204, 21, 255))
-        draw.text((540, 1525), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
-
-    elif layout_theme == "bottom_hero_top_q":
-        q_font = get_font(46, telugu=True)
-        draw.rounded_rectangle([(240, 150), (840, 245)], radius=30, fill=(225, 29, 72, 250), outline=(255, 255, 255, 255), width=5)
-        draw.text((540, 197), "QUIZ TIME!", fill=(255, 255, 255, 255), font=get_font(54, False), anchor="mm")
-        wrapped_q = textwrap.fill(question, width=25)
-        draw.rounded_rectangle([(100, 280), (980, 560)], radius=36, fill=(255, 255, 255, 248), outline=(37, 99, 235, 255), width=7)
-        draw.multiline_text((540, 420), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
-        grid_coords = [(95, 595, 520, 765), (555, 595, 980, 765), (95, 795, 520, 965), (555, 795, 980, 965)]
-        for i in range(4):
-            x1, y1, x2, y2 = grid_coords[i]
-            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 248), outline=colors[i], width=6)
-            draw.ellipse([(x1 + 14, y1 + 38), (x1 + 98, y1 + 122)], fill=colors[i])
-            draw.text((x1 + 56, y1 + 80), labels[i], fill=(255, 255, 255), font=get_font(40, False), anchor="mm")
-            draw.multiline_text((x1 + 115, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(20, 20, 20), font=get_font(34, True), anchor="lm", spacing=6)
-        draw.rounded_rectangle([(160, 1500), (920, 1605)], radius=32, fill=(250, 204, 21, 255))
-        draw.text((540, 1552), "Comment your answer!", fill=(0, 0, 0, 255), font=footer_font, anchor="mm")
-
-    elif layout_theme in ("neon_cyber_arena", "festival_lantern_glow"):
-        q_font = get_font(50, telugu=True)
-        opt_font = get_font(44, telugu=True)
-        draw.rounded_rectangle([(200, 175), (880, 295)], radius=45, fill=(147, 51, 234, 255), outline=(250, 204, 21, 255), width=6)
-        draw.text((540, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
-        wrapped_q = textwrap.fill(question, width=23)
-        draw.rounded_rectangle([(105, 360), (975, 730)], radius=40, fill=(15, 23, 42, 235), outline=(56, 189, 248, 255), width=7)
-        draw.multiline_text((540, 545), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
-        for i in range(4):
-            y1 = 795 + (i * 165)
-            y2 = y1 + 130
-            draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(30, 41, 59, 240), outline=colors[i], width=6)
-            draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
-            draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-            draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(255, 255, 255), font=opt_font, anchor="lm")
-        draw.rounded_rectangle([(160, 1505), (920, 1620)], radius=35, fill=(56, 189, 248, 255))
-        draw.text((540, 1562), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
-
-    elif layout_theme in ("golden_royal_frame", "comic_pop_art"):
-        q_font = get_font(50, telugu=True)
-        opt_font = get_font(44, telugu=True)
-        draw.rectangle([(210, 175), (870, 295)], fill=(250, 204, 21, 255), outline=(15, 23, 42, 255), width=8)
-        draw.text((540, 235), "QUIZ TIME!", fill=(15, 23, 42, 255), font=title_font, anchor="mm")
-        wrapped_q = textwrap.fill(question, width=23)
-        draw.rectangle([(112, 368), (982, 738)], fill=(15, 23, 42, 255))
-        draw.rectangle([(100, 356), (970, 726)], fill=(255, 255, 255, 252), outline=(225, 29, 72, 255), width=7)
-        draw.multiline_text((535, 541), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
-        for i in range(4):
-            y1 = 795 + (i * 165)
-            y2 = y1 + 128
-            draw.rectangle([(126, y1 + 8), (966, y2 + 8)], fill=(15, 23, 42, 255))
-            draw.rectangle([(118, y1), (958, y2)], fill=(255, 255, 255, 252), outline=colors[i], width=6)
-            draw.rectangle([(118, y1), (225, y2)], fill=colors[i])
-            draw.text((171, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-            draw.text((255, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(15, 23, 42), font=opt_font, anchor="lm")
-        draw.rectangle([(160, 1505), (920, 1615)], fill=(225, 29, 72, 255), outline=(255, 255, 255, 255), width=6)
-        draw.text((540, 1560), "Comment your answer!", fill=(255, 255, 255, 255), font=footer_font, anchor="mm")
-
-    else:
-        q_font = get_font(50, telugu=True)
-        opt_font = get_font(44, telugu=True)
-        draw.rounded_rectangle([(200, 175), (880, 295)], radius=35, fill=(225, 29, 72, 255), outline=(255, 255, 255, 255), width=6)
-        draw.text((540, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
-        wrapped_q = textwrap.fill(question, width=23)
-        draw_dashed_rounded_rect(draw, [(105, 360), (975, 730)], radius=40, fill=(255, 255, 255, 248), outline=(147, 51, 234, 255), width=7)
-        draw.multiline_text((540, 545), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
-        for i in range(4):
-            y1 = 795 + (i * 165)
-            y2 = y1 + 130
-            draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(255, 255, 255, 248), outline=colors[i], width=6)
-            draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
-            draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
-            draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
-        draw.rounded_rectangle([(160, 1505), (920, 1620)], radius=35, fill=(250, 204, 21, 255), outline=(225, 29, 72, 255), width=5)
-        draw.text((540, 1562), "Comment your answer!", fill=(15, 23, 42, 255), font=footer_font, anchor="mm")
-
-    img.convert("RGB").save(output_path)
-    return bg_provider
-
-
-async def generate_voice(text, out_audio="voice.mp3"):
-    communicate = edge_tts.Communicate(text, "te-IN-ShrutiNeural")
-    await communicate.save(out_audio)
-
-
-def create_video(image_path="quiz_card.png", audio_path="voice.mp3", bg_music_path=None, video_path="final_reel.mp4"):
-    if bg_music_path and os.path.exists(bg_music_path):
-        cmd = [
-            "ffmpeg", "-y", "-loop", "1", "-i", image_path,
-            "-i", audio_path, "-stream_loop", "-1", "-i", bg_music_path,
-            "-filter_complex", "[1:a]volume=1.5[a1];[2:a]volume=0.35[a2];[a1][a2]amix=inputs=2:duration=first:dropout_transition=2[a]",
-            "-map", "0:v", "-map", "[a]",
-            "-c:v", "libx264", "-profile:v", "high", "-level", "4.0",
-            "-pix_fmt", "yuv420p", "-r", "30",
-            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
-            "-movflags", "+faststart", "-shortest", video_path
-        ]
-    else:
-        cmd = [
-            "ffmpeg", "-y", "-loop", "1", "-i", image_path, "-i", audio_path,
-            "-c:v", "libx264", "-profile:v", "high", "-level", "4.0",
-            "-pix_fmt", "yuv420p", "-r", "30",
-            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
-            "-movflags", "+faststart", "-shortest", video_path
-        ]
-    subprocess.run(cmd, check=True)
-
-
-def upload_asset_to_release(release_id, file_path, content_type):
-    upload_url = f"https://uploads.github.com/repos/{GITHUB_REPOSITORY}/releases/{release_id}/assets?name={os.path.basename(file_path)}"
-    with open(file_path, "rb") as f:
-        asset_res = requests.post(
-            upload_url,
-            headers={"Authorization": f"token {GITHUB_TOKEN}", "Content-Type": content_type},
-            data=f.read()
-        ).json()
-    if "browser_download_url" not in asset_res:
-        raise Exception(f"GitHub Release asset upload failed for {file_path}: {asset_res}")
-    return asset_res["browser_download_url"]
-
-
-def upload_media_to_github_release(video_path="final_reel.mp4", cover_path="quiz_card.png"):
-    headers = {"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github.v3+json"}
-    tag_name = f"temp-reel-{int(time.time())}"
-    rel_url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases"
-
-    rel_res = requests.post(rel_url, headers=headers, json={"tag_name": tag_name, "name": tag_name}).json()
-    if "id" not in rel_res:
-        raise Exception(f"GitHub Release creation failed: {rel_res}")
-
-    release_id = rel_res["id"]
-    video_url = upload_asset_to_release(release_id, video_path, "video/mp4")
-    cover_url = upload_asset_to_release(release_id, cover_path, "image/png")
-    time.sleep(5)
-    return video_url, cover_url, release_id, tag_name
-
-
-def delete_github_release(release_id, tag_name):
-    if not release_id or not tag_name:
-        return
-    headers = {"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github.v3+json"}
-    requests.delete(f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases/{release_id}", headers=headers)
-    requests.delete(f"https://api.github.com/repos/{GITHUB_REPOSITORY}/git/refs/tags/{tag_name}", headers=headers)
-
-
-def get_live_telugu_location():
-    cities = [
-        "Hyderabad, Telangana",
-        "Vijayawada, Andhra Pradesh",
-        "Visakhapatnam, Andhra Pradesh",
-        "Warangal, Telangana",
-        "Tirupati, Andhra Pradesh",
-        "Guntur, Andhra Pradesh"
-    ]
-    random.shuffle(cities)
-
-    for city in cities:
-        try:
-            search_res = requests.get(
-                "https://graph.facebook.com/v21.0/pages/search",
-                params={
-                    "q": city,
-                    "fields": "id,name,location",
-                    "limit": 3,
-                    "access_token": IG_ACCESS_TOKEN
-                },
-                timeout=15
-            ).json()
-            data = search_res.get("data", [])
-            for item in data:
-                if "id" in item:
-                    return item.get("name", city), item["id"]
+            url = "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell"
+            headers = {"Authorization": f"Bearer {HF_TOKEN}"}
+            resp = requests.post(url, headers=headers, json={"inputs": image_prompt}, timeout=45)
+            if resp.status_code == 200 and len(resp.content) > 5000:
+                img = Image.open(io.BytesIO(resp.content)).convert("RGB").resize((1080, 1920))
+                img.save(output_path)
+                return "HuggingFace Flux + Python PIL"
         except Exception as e:
-            print(f"Live location search warning ({city}): {e}")
+            print(f"[HuggingFace Flux Failed]: {e}")
 
-    return None, None
+    # 4. Gradient Fallback
+    img = Image.new("RGB", (1080, 1920), (15, 23, 42))
+    draw = ImageDraw.Draw(img)
+    for y in range(1920):
+        r = int(15 + (y / 1920) * 30)
+        g = int(23 + (y / 1920) * 20)
+        b = int(42 + (y / 1920) * 60)
+        draw.line([(0, y), (1080, y)], fill=(r, g, b))
+    img.save(output_path)
+    return "Gradient Fallback + Python PIL"
 
 
-def post_to_instagram(video_url, cover_url, caption):
+def create_quiz_image(bg_path, question, options, layout_name, output_path="quiz_card.png"):
+    """Existing main-v2 PIL quiz card generator (preserving textwrap.shorten logic and adding CTA + username)."""
+    base = Image.open(bg_path).convert("RGBA")
+    overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    # Translucent center panel for crisp text readability
+    draw.rectangle([(40, 160), (1040, 1780)], fill=(15, 23, 42, 200), outline=(250, 204, 21, 255), width=6)
+
+    title_font = get_font(44)
+    q_font = get_font(48)
+    opt_font = get_font(40)
+    footer_font = get_font(34)
+    handle_font = get_font(32)
+
+    # Top Badge
+    draw.rounded_rectangle([(320, 120), (760, 200)], radius=30, fill=(217, 119, 6, 255), outline=(254, 240, 138, 255), width=4)
+    draw.text((540, 160), "QUIZ TIME", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
+
+    # Question Box
+    draw.rounded_rectangle([(80, 245), (1000, 645)], radius=30, fill=(30, 41, 59, 235), outline=(250, 204, 21, 255), width=4)
+    wrapped_q = textwrap.fill(str(question), width=26)
+    draw.multiline_text((540, 445), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=14)
+
+    # Options (Preserving textwrap.shorten exactly as in main-v2)
+    labels = ["A", "B", "C", "D"]
+    start_y = 705
+    box_height = 165
+    gap = 32
+
+    for i in range(4):
+        y1 = start_y + i * (box_height + gap)
+        y2 = y1 + box_height
+        draw.rounded_rectangle([(90, y1), (990, y2)], radius=28, fill=(15, 23, 42, 240), outline=(250, 204, 21, 220), width=3)
+        draw.ellipse([(115, y1 + 32), (215, y2 - 32)], fill=(217, 119, 6, 255), outline=(254, 240, 138, 255), width=3)
+        draw.text((165, (y1 + y2) // 2), labels[i], fill=(255, 255, 255, 255), font=opt_font, anchor="mm")
+
+        opt_text = textwrap.shorten(str(options[i]), width=20, placeholder="...")
+        draw.text((250, (y1 + y2) // 2), opt_text, fill=(248, 250, 252, 255), font=opt_font, anchor="lm")
+
+    # Footer CTA & Instagram Username
+    draw.rounded_rectangle([(130, 1525), (950, 1605)], radius=25, fill=(217, 119, 6, 235))
+    draw.text((540, 1565), "సరైన సమాధానాన్ని కామెంట్ చేయండి! 👇", fill=(255, 255, 255, 255), font=footer_font, anchor="mm")
+    draw.text((540, 1685), INSTAGRAM_USERNAME, fill=(254, 240, 138, 255), font=handle_font, anchor="mm")
+
+    final_img = Image.alpha_composite(base, overlay).convert("RGB")
+    final_img.save(output_path)
+
+
+# ==========================================
+# STEP 3: TELUGU VOICEOVER & UNIQUE BACKGROUND MUSIC
+# ==========================================
+async def generate_voiceover_async(question, options, output_path="voice.mp3"):
+    script = (
+        f"{question} ... "
+        f"ఆప్షన్ ఏ: {options[0]} ... "
+        f"ఆప్షన్ బి: {options[1]} ... "
+        f"ఆప్షన్ సి: {options[2]} ... "
+        f"ఆప్షన్ డి: {options[3]} ... "
+        f"సరైన సమాధానాన్ని కామెంట్ చేయండి! మరిన్ని ప్రశ్నల కోసం మన పేజీని ఫాలో చేయండి."
+    )
+    communicate = edge_tts.Communicate(script, "te-IN-ShrutiNeural", rate="+5%")
+    await communicate.save(output_path)
+
+
+def generate_unique_music(style, duration_sec=15, output_wav="bg_music.wav"):
+    midi_path = "temp_tune.mid"
+    bpm = style["tempo"]
+    program = style["program"]
+    scale = style["scale"]
+
+    ticks_per_beat = 480
+    tempo_us = int(60_000_000 / bpm)
+    events = bytearray()
+    events += b"\x00\xFF\x51\x03" + tempo_us.to_bytes(3, "big")
+    events += b"\x00\xC0" + bytes([program])
+
+    total_beats = int((duration_sec + 2) * (bpm / 60))
+    for _ in range(total_beats):
+        note = random.choice(scale)
+        vel = random.randint(65, 95)
+        events += b"\x00\x90" + bytes([note, vel])
+        events += b"\x83\x60\x80" + bytes([note, 0])
+
+    events += b"\x00\xFF\x2F\x00"
+    header = b"MThd" + (6).to_bytes(4, "big") + (0).to_bytes(2, "big") + (1).to_bytes(2, "big") + ticks_per_beat.to_bytes(2, "big")
+    track = b"MTrk" + len(events).to_bytes(4, "big") + bytes(events)
+
+    with open(midi_path, "wb") as f:
+        f.write(header + track)
+
+    soundfont = "/usr/share/sounds/sf2/FluidR3_GM.sf2"
+    if not os.path.exists(soundfont):
+        soundfont = "/usr/share/sounds/sf2/TimGM6mb.sf2"
+
+    subprocess.run(["fluidsynth", "-ni", soundfont, midi_path, "-F", output_wav, "-r", "44100"], check=True)
+
+
+# ==========================================
+# STEP 4: RENDER FINAL VIDEO REEL (FFMPEG)
+# ==========================================
+def render_video(image_path, voice_path, music_path, output_video="final_reel.mp4"):
+    probe = subprocess.check_output([
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1", voice_path
+    ]).decode().strip()
+    duration = float(probe) + 1.5
+
+    cmd = [
+        "ffmpeg", "-y",
+        "-loop", "1", "-i", image_path,
+        "-i", voice_path,
+        "-i", music_path,
+        "-filter_complex",
+        f"[0:v]scale=1080:1920,zoompan=z='min(zoom+0.0005,1.06)':d={int(duration*30)}:s=1080x1920[v];"
+        f"[1:a]volume=1.3[va];[2:a]volume=0.18[ma];[va][ma]amix=inputs=2:duration=first[a]",
+        "-map", "[v]", "-map", "[a]",
+        "-c:v", "libx264", "-t", str(duration), "-pix_fmt", "yuv420p", "-r", "30",
+        "-c:a", "aac", "-b:a", "192k",
+        output_video
+    ]
+    subprocess.run(cmd, check=True)
+    return duration
+
+
+# ==========================================
+# STEP 5: TEMPORARY GITHUB RELEASE & INSTAGRAM TRIAL REEL
+# ==========================================
+def upload_to_temp_github_release(video_path, image_path):
+    tag = f"temp-reel-{int(time.time())}"
+    headers = {
+        "Authorization": f"token {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github.v3+json"
+    }
+    rel_url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases"
+    rel_resp = requests.post(rel_url, headers=headers, json={"tag_name": tag, "name": tag, "prerelease": True}, timeout=30)
+    rel_resp.raise_for_status()
+    rel_data = rel_resp.json()
+    release_id = rel_data["id"]
+    upload_url = rel_data["upload_url"].split("{")[0]
+
+    urls = {}
+    for key, file_path, mime in [("video", video_path, "video/mp4"), ("cover", image_path, "image/png")]:
+        fname = os.path.basename(file_path)
+        with open(file_path, "rb") as f:
+            up_resp = requests.post(
+                f"{upload_url}?name={fname}",
+                headers={"Authorization": f"token {GITHUB_TOKEN}", "Content-Type": mime},
+                data=f.read(),
+                timeout=60
+            )
+            up_resp.raise_for_status()
+            urls[key] = up_resp.json()["browser_download_url"]
+
+    return release_id, tag, urls["video"], urls["cover"]
+
+
+def delete_temp_github_release(release_id, tag):
+    headers = {"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github.v3+json"}
+    requests.delete(f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases/{release_id}", headers=headers, timeout=20)
+    requests.delete(f"https://api.github.com/repos/{GITHUB_REPOSITORY}/git/refs/tags/{tag}", headers=headers, timeout=20)
+
+
+def post_to_instagram(video_url, cover_url, caption, location_id):
     base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
-    city_name, loc_id = get_live_telugu_location()
-
-    attempts = []
-    if loc_id:
-        attempts.append((
-            f"{city_name}",
-            {
-                "media_type": "REELS",
-                "video_url": video_url,
-                "cover_url": cover_url,
-                "caption": caption,
-                "location_id": loc_id,
-                "audio_name": "Quiz Times Telugu Challenge",
-                "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
-                "access_token": IG_ACCESS_TOKEN
-            }
-        ))
-
-    attempts.append((
-        "Audio Name + Cover (No Location)",
-        {
+    create_resp = requests.post(
+        f"{base_url}/media",
+        data={
             "media_type": "REELS",
             "video_url": video_url,
             "cover_url": cover_url,
             "caption": caption,
-            "audio_name": "Quiz Times Telugu Challenge",
+            "location_id": location_id,
             "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
             "access_token": IG_ACCESS_TOKEN
-        }
-    ))
+        },
+        timeout=30
+    )
+    create_data = create_resp.json()
+    if "id" not in create_data:
+        raise RuntimeError(f"Instagram container creation failed: {create_data}")
+    creation_id = create_data["id"]
 
-    attempts.append((
-        "Audio Name Only (No Location/Cover)",
-        {
-            "media_type": "REELS",
-            "video_url": video_url,
-            "caption": caption,
-            "audio_name": "Quiz Times Telugu Challenge",
-            "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
-            "access_token": IG_ACCESS_TOKEN
-        }
-    ))
-
-    attempts.append((
-        "Core Minimal Fallback",
-        {
-            "media_type": "REELS",
-            "video_url": video_url,
-            "caption": caption,
-            "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
-            "access_token": IG_ACCESS_TOKEN
-        }
-    ))
-
-    container_res = {}
-    applied_mode = "Core Minimal Fallback"
-
-    for mode_label, payload in attempts:
-        res = requests.post(f"{base_url}/media", data=payload).json()
-        if "id" in res:
-            container_res = res
-            applied_mode = mode_label
-            break
-
-    if "id" not in container_res:
-        raise Exception(f"Container creation failed across all fallbacks: {container_res}")
-
-    creation_id = container_res["id"]
-
+    # Wait up to 300s (30 x 10s) for FINISHED status
     is_finished = False
-    last_status_res = {}
-    for _ in range(30):
+    for attempt in range(30):
         time.sleep(10)
-        status_res = requests.get(
+        status_resp = requests.get(
             f"https://graph.facebook.com/v21.0/{creation_id}",
-            params={"fields": "status_code,status", "access_token": IG_ACCESS_TOKEN}
+            params={"fields": "status_code", "access_token": IG_ACCESS_TOKEN},
+            timeout=20
         ).json()
-        last_status_res = status_res
-        status = status_res.get("status_code")
+        status = status_resp.get("status_code")
+        print(f"[IG Processing Check {attempt + 1}/30]: {status}")
         if status == "FINISHED":
             is_finished = True
             break
         elif status == "ERROR":
-            raise Exception(f"Instagram video processing error: {status_res}")
+            raise RuntimeError(f"Instagram video processing error: {status_resp}")
 
     if not is_finished:
-        raise Exception(f"Instagram video processing timed out after 300s: {last_status_res}")
+        raise TimeoutError("Instagram video processing timed out after 300 seconds.")
 
-    pub_res = requests.post(
+    pub_resp = requests.post(
         f"{base_url}/media_publish",
-        data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN}
+        data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN},
+        timeout=30
     ).json()
-
-    if "id" not in pub_res:
-        raise Exception(f"Publish failed: {pub_res}")
-
-    return applied_mode
+    if "id" not in pub_resp:
+        raise RuntimeError(f"Instagram publish failed: {pub_resp}")
+    return pub_resp["id"]
 
 
+# ==========================================
+# STEP 6: TELEGRAM NOTIFICATION
+# ==========================================
+def send_telegram_notification(message):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        return
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    requests.post(url, json={"chat_id": TELEGRAM_CHAT_ID, "text": message, "parse_mode": "HTML"}, timeout=20)
+
+
+# ==========================================
+# MAIN ORCHESTRATOR
+# ==========================================
 def main():
+    df = pd.read_excel(EXCEL_FILE)
+    df.columns = df.columns.str.strip()
+    df = df.dropna(subset=["Question", "A", "B", "C", "D"]).reset_index(drop=True)
+
+    state = load_state()
+    next_index = state.get("last_index", -1) + 1
+
+    if next_index >= len(df):
+        send_telegram_notification("⚠️ <b>Quiz Automation Notice:</b> All questions in <code>questions.xlsx</code> have been posted!")
+        return
+
+    row = df.iloc[next_index]
+    question = str(row["Question"]).strip()
+    options = [str(row["A"]).strip(), str(row["B"]).strip(), str(row["C"]).strip(), str(row["D"]).strip()]
+
+    art_style = ART_STYLES[next_index % len(ART_STYLES)]
+    layout_name = LAYOUTS[next_index % len(LAYOUTS)]
+    music_style = MUSIC_STYLES[next_index % len(MUSIC_STYLES)]
+    location = random.choice(AP_TS_LOCATIONS)
+
+    # 1. Generate Caption, Hashtags, Category & Topic Image Prompt
+    meta, text_ai_used = generate_ai_metadata(question, options, art_style)
+    full_caption = f"{meta['caption']}\n\n{' '.join(meta['hashtags'])}"
+
+    # 2. Image Generation: First Preference -> Dynamic Gemini Template; Backup -> Existing main-v2 Pipeline
+    used_gemini_full, image_provider = try_generate_gemini_full_template(
+        question=question,
+        options=options,
+        category=meta.get("category", "General Knowledge"),
+        art_style=art_style,
+        output_path="quiz_card.png"
+    )
+
+    if not used_gemini_full:
+        image_provider = download_background_image(meta["image_prompt"], output_path="bg.png")
+        create_quiz_image("bg.png", question, options, layout_name, output_path="quiz_card.png")
+
+    # 3. Voiceover & Music
+    asyncio.run(generate_voiceover_async(question, options, output_path="voice.mp3"))
+    generate_unique_music(music_style, duration_sec=16, output_wav="bg_music.wav")
+
+    # 4. Render Video
+    video_duration = render_video("quiz_card.png", "voice.mp3", "bg_music.wav", output_video="final_reel.mp4")
+
+    # 5. Temporary GitHub Release & Instagram Publish
+    release_id, tag, video_url, cover_url = upload_to_temp_github_release("final_reel.mp4", "quiz_card.png")
     try:
-        with open(STATE_FILE, "r") as f:
-            state = json.load(f)
+        media_id = post_to_instagram(video_url, cover_url, full_caption, location["id"])
+    finally:
+        delete_temp_github_release(release_id, tag)
 
-        df = pd.read_excel(EXCEL_FILE)
-        df.columns = df.columns.str.strip()
-        df = df.dropna(subset=["Question", "A", "B", "C", "D"]).reset_index(drop=True)
-        total_rows = len(df)
-        current_idx = state.get("last_row", 0)
+    # 6. Update State & Notify Telegram
+    save_state(next_index)
+    remaining = len(df) - (next_index + 1)
 
-        if current_idx >= total_rows:
-            send_telegram("🛑 ఆటోమేషన్ ఆగిపోయింది: మీ Excel ఫైల్‌లోని అన్ని ప్రశ్నలు పూర్తయ్యాయి! దయచేసి కొత్త ప్రశ్నలు యాడ్ చేయండి.")
-            return
-
-        row = df.iloc[current_idx]
-        question = str(row["Question"]).strip()
-        opts = [
-            str(row["A"]).strip(),
-            str(row["B"]).strip(),
-            str(row["C"]).strip(),
-            str(row["D"]).strip()
-        ]
-
-        layouts = [
-            "split_character_right",
-            "split_character_left",
-            "top_hero_grid",
-            "bottom_hero_top_q",
-            "neon_cyber_arena",
-            "storybook_dashed",
-            "golden_royal_frame",
-            "comic_pop_art",
-            "glass_minimalist",
-            "chalkboard_classroom",
-            "floating_islands_2x2",
-            "festival_lantern_glow"
-        ]
-        art_styles = [
-            "3D Pixar Disney Animation Style",
-            "Vibrant Watercolor & Ink Storybook Art",
-            "3D Claymation Cute Miniature World",
-            "Retro Comic Book Pop-Art Illustration",
-            "Origami & Layered Paper Cutout 3D Art",
-            "Cyberpunk Neon Glowing 3D Studio",
-            "Studio Ghibli Hand-Painted Anime Scenery",
-            "Low-Poly Geometric 3D Digital Art",
-            "Golden Royal Oil Painting Fantasy",
-            "Soft Pastel Dreamy Vector Illustration"
-        ]
-
-        chosen_layout = layouts[current_idx % len(layouts)]
-        chosen_style = art_styles[(current_idx + (current_idx // len(layouts))) % len(art_styles)]
-
-        # 1. Get AI Category, Catchy Telugu Caption & Hashtags (Gemini -> Groq -> OpenRouter)
-        meta = get_ai_metadata(question, opts, chosen_layout, chosen_style)
-        full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
-
-        # 2. Generate Unique Multi-Layout Design Image & Track Image Provider
-        bg_provider = create_quiz_image(question, opts, meta["image_prompt"], chosen_layout)
-
-        # 3. Generate Telugu Voice & Distinct Multi-Track BG Music per Reel
-        voice_text = (
-            f"{question}. "
-            f"ఆప్షన్ ఏ: {opts[0]}. "
-            f"ఆప్షన్ బి: {opts[1]}. "
-            f"ఆప్షన్ సి: {opts[2]}. "
-            f"ఆప్షన్ డి: {opts[3]}. "
-            f"మీ సమాధానాన్ని కామెంట్ చేయండి! "
-            f"మరిన్ని ఇలాంటి పోస్ట్‌ల కోసం మన పేజీని ఫాలో చేయండి మరియు మీ ఫ్రెండ్స్‌కి షేర్ చేయండి!"
-        )
-        asyncio.run(generate_voice(voice_text))
-        bg_music_path, music_style_name = generate_unique_bg_music(current_idx)
-        create_video(bg_music_path=bg_music_path)
-
-        # 4. Upload Video & Cover Image to GitHub Release, then Post with Stepwise Fallbacks
-        video_url, cover_url, release_id, tag_name = upload_media_to_github_release()
-        try:
-            applied_mode = post_to_instagram(video_url, cover_url, full_caption)
-        finally:
-            delete_github_release(release_id, tag_name)
-
-        # 5. Update State
-        new_idx = current_idx + 1
-        with open(STATE_FILE, "w") as f:
-            json.dump({"last_row": new_idx}, f, indent=2)
-
-        remaining = total_rows - new_idx
-        msg = (
-            "✅ Quiz Times Trial Reel అప్‌లోడ్ అయింది!\n"
-            f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
-            f"🤖 క్యాప్షన్ AI: {meta.get('ai_provider', 'AI')}\n"
-            f"🖼️ ఇమేజ్ AI: {bg_provider}\n"
-            f"📍 సెట్టింగ్స్: {applied_mode}\n"
-            f"🎵 మ్యూజిక్ స్టైల్: {music_style_name}\n"
-            f"🎨 లేఅవుట్: {chosen_layout}\n"
-            f"🏷️ కేటగిరీ: {meta['category']}\n"
-            f"📊 మిగిలి ఉన్న ప్రశ్నలు: {remaining}"
-        )
-
-        if remaining <= 5:
-            msg += f"\n\n⚠️ హెచ్చరిక: Excel ఫైల్‌లో కేవలం {remaining} ప్రశ్నలు మాత్రమే మిగిలి ఉన్నాయి! త్వరగా కొత్తవి యాడ్ చేయండి."
-
-        send_telegram(msg)
-
-    except Exception as e:
-        send_telegram("❌ Quiz Times ఆటోమేషన్ ఎర్రర్:\n" + str(e))
-        raise e
+    tg_msg = (
+        f"✅ <b>Instagram Quiz Reel Posted!</b>\n\n"
+        f"📌 <b>Question #{next_index + 1}:</b> {question}\n"
+        f"🤖 <b>Caption AI:</b> {text_ai_used}\n"
+        f"🖼️ <b>ఇమేజ్ AI:</b> {image_provider}\n"
+        f"🎵 <b>Music:</b> {music_style['name']}\n"
+        f"📍 <b>Location:</b> {location['name']}\n"
+        f"⏱️ <b>Duration:</b> {video_duration:.1f}s\n"
+        f"📊 <b>Remaining Questions:</b> {remaining}\n"
+        f"🆔 <b>Media ID:</b> <code>{media_id}</code>"
+    )
+    send_telegram_notification(tg_msg)
+    print("Workflow completed successfully!")
 
 
 if __name__ == "__main__":
