@@ -469,6 +469,74 @@ def draw_decorative_stickers(draw):
             draw.text((sx, sy), sym, fill=col, font=sticker_font, anchor="mm")
 
 
+def draw_layout_theme_details(draw, layout_theme):
+    """Add a distinct visual signature for each of the 12 quiz layouts."""
+    white = (255, 255, 255, 220)
+    gold = (250, 204, 21, 235)
+    cyan = (56, 189, 248, 235)
+    pink = (244, 114, 182, 235)
+    purple = (167, 139, 250, 235)
+
+    if layout_theme == "split_character_right":
+        # Warm yellow comic rays on the left, keeping the text area on the right.
+        for y in range(390, 1390, 150):
+            draw.line([(35, y), (300, y - 90)], fill=gold, width=9)
+        draw.arc((20, 250, 370, 600), 210, 330, fill=white, width=8)
+    elif layout_theme == "split_character_left":
+        for y in range(390, 1390, 150):
+            draw.line([(1045, y), (780, y - 90)], fill=cyan, width=9)
+        draw.arc((710, 250, 1060, 600), 210, 330, fill=white, width=8)
+    elif layout_theme == "top_hero_grid":
+        draw.rectangle((35, 35, 1045, 1885), outline=gold, width=12)
+        for x in (80, 1000):
+            draw.ellipse((x-22, 390, x+22, 434), fill=gold)
+    elif layout_theme == "bottom_hero_top_q":
+        draw.line([(40, 610), (1040, 610)], fill=cyan, width=12)
+        draw.polygon([(70, 1020), (150, 940), (230, 1020)], outline=white)
+        draw.polygon([(850, 1020), (930, 940), (1010, 1020)], outline=white)
+    elif layout_theme == "neon_cyber_arena":
+        draw.rectangle((28, 28, 1052, 1892), outline=cyan, width=14)
+        draw.rectangle((48, 48, 1032, 1872), outline=purple, width=4)
+        for x in (95, 985):
+            draw.line([(x, 300), (x, 1450)], fill=cyan, width=5)
+    elif layout_theme == "storybook_dashed":
+        draw_dashed_rounded_rect(draw, [(28, 28), (1052, 1892)], 65, None, pink, 10, 24, 16)
+        for x, y in [(75, 320), (1005, 320), (75, 1450), (1005, 1450)]:
+            draw.ellipse((x-18, y-18, x+18, y+18), fill=gold)
+    elif layout_theme == "golden_royal_frame":
+        draw.rectangle((38, 38, 1042, 1882), outline=gold, width=18)
+        draw.rectangle((62, 62, 1018, 1858), outline=(180, 130, 35, 230), width=5)
+        for x, y in [(80, 80), (1000, 80), (80, 1800), (1000, 1800)]:
+            draw.polygon([(x, y-28), (x+28, y), (x, y+28), (x-28, y)], fill=gold)
+    elif layout_theme == "comic_pop_art":
+        center = (540, 950)
+        for angle in range(0, 360, 30):
+            import math
+            ex = center[0] + int(720 * math.cos(math.radians(angle)))
+            ey = center[1] + int(1050 * math.sin(math.radians(angle)))
+            draw.line([center, (ex, ey)], fill=(255, 210, 40, 85), width=7)
+        for x, y in [(100, 300), (980, 300), (100, 1500), (980, 1500)]:
+            draw.text((x, y), "★", fill=gold, font=get_font(70, False), anchor="mm")
+    elif layout_theme == "glass_minimalist":
+        for x, y, r in [(100, 350, 65), (980, 500, 90), (120, 1450, 75), (960, 1600, 55)]:
+            draw.ellipse((x-r, y-r, x+r, y+r), outline=(210, 235, 255, 180), width=8)
+            draw.ellipse((x-r+16, y-r+16, x+r-16, y+r-16), outline=white, width=3)
+    elif layout_theme == "chalkboard_classroom":
+        draw.rectangle((30, 30, 1050, 1890), outline=(245, 245, 235, 220), width=10)
+        draw.line([(60, 1780), (1020, 1780)], fill=(245, 245, 235, 190), width=8)
+        for x, y, symbol in [(95, 300, "★"), (985, 320, "?"), (95, 1500, "✦"), (985, 1500, "★")]:
+            draw.text((x, y), symbol, fill=(245, 245, 235, 220), font=get_font(72, False), anchor="mm")
+    elif layout_theme == "floating_islands_2x2":
+        for x, y in [(160, 330), (900, 360), (170, 1500), (900, 1510)]:
+            draw.ellipse((x-95, y-22, x+95, y+22), fill=(125, 211, 252, 145))
+            draw.polygon([(x-70, y-15), (x-35, y-75), (x+25, y-62), (x+70, y-15)], fill=(167, 139, 250, 175))
+    elif layout_theme == "festival_lantern_glow":
+        for x, y in [(100, 320), (980, 420), (110, 1450), (970, 1510)]:
+            draw.line([(x, y-100), (x, y-45)], fill=gold, width=4)
+            draw.rounded_rectangle((x-35, y-45, x+35, y+55), radius=20, fill=(251, 191, 36, 105), outline=gold, width=5)
+            draw.line([(x-22, y+5), (x+22, y+5)], fill=gold, width=3)
+
+
 def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="quiz_card.png"):
     bg_provider = download_background_image(image_prompt, "bg.jpg")
 
@@ -476,6 +544,7 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
     overlay = Image.new("RGBA", img.size, (0, 0, 0, 45))
     img = Image.alpha_composite(img, overlay)
     draw = ImageDraw.Draw(img)
+    draw_layout_theme_details(draw, layout_theme)
 
     # 6 Distinct Non-Green Color Palettes (Strictly NO Green)
     color_palettes = [
@@ -625,9 +694,27 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
     return bg_provider
 
 
-async def generate_voice(text, out_audio="voice.mp3"):
-    communicate = edge_tts.Communicate(text, "te-IN-ShrutiNeural")
-    await communicate.save(out_audio)
+async def generate_voice(text, out_audio="voice.mp3", max_retries=4):
+    """Generate Telugu voice with retries for temporary edge-tts/network failures."""
+    last_error = None
+    for attempt in range(1, max_retries + 1):
+        try:
+            communicate = edge_tts.Communicate(text, "te-IN-ShrutiNeural")
+            await communicate.save(out_audio)
+            if os.path.exists(out_audio) and os.path.getsize(out_audio) > 0:
+                return out_audio
+            raise RuntimeError("edge-tts completed without creating a valid audio file")
+        except Exception as exc:
+            last_error = exc
+            print(f"edge-tts attempt {attempt}/{max_retries} failed: {exc}")
+            if os.path.exists(out_audio):
+                try:
+                    os.remove(out_audio)
+                except OSError:
+                    pass
+            if attempt < max_retries:
+                await asyncio.sleep(min(2 ** attempt, 10))
+    raise RuntimeError(f"edge-tts failed after {max_retries} attempts: {last_error}") from last_error
 
 
 def create_video(image_path="quiz_card.png", audio_path="voice.mp3", bg_music_path=None, video_path="final_reel.mp4"):
@@ -958,10 +1045,10 @@ def main():
         # 4. Check TEST_MODE: If True, send preview video to Telegram & skip Instagram upload / state increment
         if TEST_MODE:
             preview_caption = (
-                f"🧪 TEST MODE PREVIEW (ప్రశ్న #{current_idx + 1}/{total_rows})\\n"
-                f"🎨 లేఅవుట్: {chosen_layout}\\n"
-                f"🖼️ ఇమేజ్ AI: {bg_provider}\\n"
-                f"🎵 మ్యూజిక్: {music_style_name}\\n\\n"
+                f"🧪 TEST MODE PREVIEW (ప్రశ్న #{current_idx + 1}/{total_rows})\n"
+                f"🎨 లేఅవుట్: {chosen_layout}\n"
+                f"🖼️ ఇమేజ్ AI: {bg_provider}\n"
+                f"🎵 మ్యూజిక్: {music_style_name}\n\n"
                 f"{full_caption}"
             )
             send_telegram_video("final_reel.mp4", preview_caption)
