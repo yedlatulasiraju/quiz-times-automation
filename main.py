@@ -1,4 +1,3 @@
-```python
 import os
 import json
 import time
@@ -26,6 +25,7 @@ TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY")
+TEST_MODE = os.getenv("TEST_MODE", "false").strip().lower() in ("true", "1", "yes")
 
 EXCEL_FILE = "questions.xlsx"
 STATE_FILE = "state.json"
@@ -40,6 +40,24 @@ def send_telegram(message):
     except Exception as e:
         print(f"Telegram Error: {e}")
 
+
+
+def send_telegram_video(video_path, caption=""):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        return
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendVideo"
+    try:
+        with open(video_path, "rb") as vf:
+            res = requests.post(
+                url,
+                data={"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024]},
+                files={"video": vf},
+                timeout=60
+            )
+            if res.status_code != 200:
+                print(f"Telegram sendVideo HTTP {res.status_code}: {res.text[:200]}")
+    except Exception as e:
+        print(f"Telegram sendVideo Error: {e}")
 
 def get_font(size, telugu=False):
     if telugu:
@@ -705,209 +723,162 @@ def get_live_telugu_location():
     return None, None
 
 
-def post_to_instagram(video_url, cover_url, caption):
-    base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
-    city_name, loc_id = get_live_telugu_location()
+def create_and_wait_container(base_url, payload):
+    res = requests.post(f"{base_url}/media", data=payload, timeout=30).json()
+    if "id" not in res:
+        return None, res
 
-    trial_params_value = json.dumps({"graduation_strategy": "SS_PERFORMANCE"})
-    audio_name_value = "Quiz Times Telugu Challenge"
-
-    # ============================================================
-    # PHASE 1: Trial Reel attempts (with trial_params)
-    # ============================================================
-    trial_attempts = []
-    if loc_id:
-        trial_attempts.append((
-            f"Trial Reel + {city_name}",
-            {
-                "media_type": "REELS",
-                "video_url": video_url,
-                "cover_url": cover_url,
-                "caption": caption,
-                "location_id": loc_id,
-                "audio_name": audio_name_value,
-                "trial_params": trial_params_value,
-                "access_token": IG_ACCESS_TOKEN
-            }
-        ))
-    trial_attempts.append((
-        "Trial Reel + Audio + Cover",
-        {
-            "media_type": "REELS",
-            "video_url": video_url,
-            "cover_url": cover_url,
-            "caption": caption,
-            "audio_name": audio_name_value,
-            "trial_params": trial_params_value,
-            "access_token": IG_ACCESS_TOKEN
-        }
-    ))
-    trial_attempts.append((
-        "Trial Reel + Audio Only",
-        {
-            "media_type": "REELS",
-            "video_url": video_url,
-            "caption": caption,
-            "audio_name": audio_name_value,
-            "trial_params": trial_params_value,
-            "access_token": IG_ACCESS_TOKEN
-        }
-    ))
-    trial_attempts.append((
-        "Trial Reel (Minimal)",
-        {
-            "media_type": "REELS",
-            "video_url": video_url,
-            "caption": caption,
-            "trial_params": trial_params_value,
-            "access_token": IG_ACCESS_TOKEN
-        }
-    ))
-
-    # ============================================================
-    # PHASE 2: Regular Reel attempts (WITHOUT trial_params)
-    # Used automatically if Trial Reel daily limit is reached
-    # ============================================================
-    regular_attempts = []
-    if loc_id:
-        regular_attempts.append((
-            f"Regular Reel + {city_name}",
-            {
-                "media_type": "REELS",
-                "video_url": video_url,
-                "cover_url": cover_url,
-                "caption": caption,
-                "location_id": loc_id,
-                "audio_name": audio_name_value,
-                "access_token": IG_ACCESS_TOKEN
-            }
-        ))
-    regular_attempts.append((
-        "Regular Reel + Audio + Cover",
-        {
-            "media_type": "REELS",
-            "video_url": video_url,
-            "cover_url": cover_url,
-            "caption": caption,
-            "audio_name": audio_name_value,
-            "access_token": IG_ACCESS_TOKEN
-        }
-    ))
-    regular_attempts.append((
-        "Regular Reel + Audio Only",
-        {
-            "media_type": "REELS",
-            "video_url": video_url,
-            "caption": caption,
-            "audio_name": audio_name_value,
-            "access_token": IG_ACCESS_TOKEN
-        }
-    ))
-    regular_attempts.append((
-        "Regular Reel (Minimal)",
-        {
-            "media_type": "REELS",
-            "video_url": video_url,
-            "caption": caption,
-            "access_token": IG_ACCESS_TOKEN
-        }
-    ))
-
-    container_res = {}
-    applied_mode = "None"
-    trial_limit_hit = False
-
-    # --- Try Trial Reel attempts first ---
-    for mode_label, payload in trial_attempts:
-        try:
-            res = requests.post(f"{base_url}/media", data=payload).json()
-        except Exception as e:
-            print(f"Trial container exception ({mode_label}): {e}")
-            continue
-
-        if "id" in res:
-            container_res = res
-            applied_mode = mode_label
-            print(f"✅ Trial Reel container created: {mode_label}")
-            break
-        else:
-            err_detail = res.get("error", {})
-            err_msg = str(err_detail.get("message", res))
-            print(f"Trial container failed ({mode_label}): {err_msg[:200]}")
-            err_lower = err_msg.lower()
-            # Detect Trial Reel daily limit exhaustion
-            if "trial" in err_lower and (
-                "limit" in err_lower
-                or "exceeded" in err_lower
-                or "reached" in err_lower
-                or "maximum" in err_lower
-                or "quota" in err_lower
-            ):
-                print("🔔 Trial Reel daily limit reached — switching to Regular Reel automatically...")
-                trial_limit_hit = True
-                break
-
-    # --- If Trial Reel failed, try Regular Reel attempts ---
-    if "id" not in container_res:
-        if trial_limit_hit:
-            print("🔄 Trial limit hit. Attempting Regular Reel as fallback...")
-        else:
-            print("⚠️ All Trial Reel attempts failed — trying Regular Reel...")
-
-        for mode_label, payload in regular_attempts:
-            try:
-                res = requests.post(f"{base_url}/media", data=payload).json()
-            except Exception as e:
-                print(f"Regular container exception ({mode_label}): {e}")
-                continue
-
-            if "id" in res:
-                container_res = res
-                applied_mode = mode_label
-                print(f"✅ Regular Reel container created: {mode_label}")
-                break
-            else:
-                err_detail = res.get("error", {})
-                err_msg = str(err_detail.get("message", res))
-                print(f"Regular container failed ({mode_label}): {err_msg[:200]}")
-
-    if "id" not in container_res:
-        raise Exception(f"Container creation failed across all Trial & Regular fallbacks: {container_res}")
-
-    creation_id = container_res["id"]
-
-    is_finished = False
+    creation_id = res["id"]
     last_status_res = {}
     for _ in range(30):
         time.sleep(10)
         status_res = requests.get(
             f"https://graph.facebook.com/v21.0/{creation_id}",
-            params={"fields": "status_code,status", "access_token": IG_ACCESS_TOKEN}
+            params={"fields": "status_code,status", "access_token": IG_ACCESS_TOKEN},
+            timeout=20
         ).json()
         last_status_res = status_res
         status = status_res.get("status_code")
         if status == "FINISHED":
-            is_finished = True
-            break
+            return creation_id, None
         elif status == "ERROR":
-            raise Exception(f"Instagram video processing error: {status_res}")
+            return None, status_res
 
-    if not is_finished:
-        raise Exception(f"Instagram video processing timed out after 300s: {last_status_res}")
+    return None, {"error": f"Video processing timed out: {last_status_res}"}
 
-    pub_res = requests.post(
-        f"{base_url}/media_publish",
-        data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN}
-    ).json()
 
-    if "id" not in pub_res:
-        raise Exception(f"Publish failed: {pub_res}")
+def publish_container_with_retry(base_url, creation_id):
+    last_pub_res = {}
+    for attempt_num in range(1, 5):
+        pub_res = requests.post(
+            f"{base_url}/media_publish",
+            data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN},
+            timeout=30
+        ).json()
+        last_pub_res = pub_res
 
-    if trial_limit_hit and applied_mode.startswith("Regular"):
-        return f"{applied_mode} (Trial limit fallback)"
+        if "id" in pub_res:
+            return True, pub_res
 
-    return applied_mode
+        err = pub_res.get("error", {})
+        if err.get("error_subcode") == 2207078:
+            print("Trial Reel daily limit reached (subcode 2207078). Switching to Regular Reel...")
+            return False, pub_res
 
+        is_transient = err.get("is_transient", False) or err.get("code") in (1, 2)
+        if is_transient and attempt_num < 4:
+            wait_sec = attempt_num * 10
+            print(f"Transient Instagram publish error (attempt {attempt_num}/4), retrying in {wait_sec}s: {pub_res}")
+            time.sleep(wait_sec)
+        else:
+            break
+
+    return False, last_pub_res
+
+
+def post_to_instagram(video_url, cover_url, caption):
+    base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
+    city_name, loc_id = get_live_telugu_location()
+
+    # Step 1: Try publishing as a Trial Reel first
+    trial_attempts = []
+    if loc_id:
+        trial_attempts.append((
+            f"Trial Reel ({city_name})",
+            {
+                "media_type": "REELS",
+                "video_url": video_url,
+                "cover_url": cover_url,
+                "caption": caption,
+                "location_id": loc_id,
+                "audio_name": "Quiz Times Telugu Challenge",
+                "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
+                "access_token": IG_ACCESS_TOKEN
+            }
+        ))
+
+    trial_attempts.append((
+        "Trial Reel (Audio + Cover)",
+        {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "cover_url": cover_url,
+            "caption": caption,
+            "audio_name": "Quiz Times Telugu Challenge",
+            "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
+            "access_token": IG_ACCESS_TOKEN
+        }
+    ))
+
+    last_err = {}
+
+    for mode_label, payload in trial_attempts:
+        creation_id, c_err = create_and_wait_container(base_url, payload)
+        if not creation_id:
+            last_err = c_err
+            continue
+
+        ok, pub_res = publish_container_with_retry(base_url, creation_id)
+        if ok:
+            return mode_label
+
+        last_err = pub_res
+        if pub_res.get("error", {}).get("error_subcode") == 2207078:
+            break
+
+    # Step 2: Automatic Fallback to Regular Reel if Trial Reel daily limit is reached
+    regular_attempts = []
+    if loc_id:
+        regular_attempts.append((
+            f"Regular Reel Fallback ({city_name})",
+            {
+                "media_type": "REELS",
+                "video_url": video_url,
+                "cover_url": cover_url,
+                "caption": caption,
+                "location_id": loc_id,
+                "audio_name": "Quiz Times Telugu Challenge",
+                "share_to_feed": "true",
+                "access_token": IG_ACCESS_TOKEN
+            }
+        ))
+
+    regular_attempts.append((
+        "Regular Reel Fallback (Audio + Cover)",
+        {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "cover_url": cover_url,
+            "caption": caption,
+            "audio_name": "Quiz Times Telugu Challenge",
+            "share_to_feed": "true",
+            "access_token": IG_ACCESS_TOKEN
+        }
+    ))
+
+    regular_attempts.append((
+        "Regular Reel Minimal Fallback",
+        {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "caption": caption,
+            "share_to_feed": "true",
+            "access_token": IG_ACCESS_TOKEN
+        }
+    ))
+
+    for mode_label, payload in regular_attempts:
+        creation_id, c_err = create_and_wait_container(base_url, payload)
+        if not creation_id:
+            last_err = c_err
+            continue
+
+        ok, pub_res = publish_container_with_retry(base_url, creation_id)
+        if ok:
+            return mode_label
+        last_err = pub_res
+
+    raise Exception(f"Publish failed across Trial & Regular Reel modes: {last_err}")
 
 def main():
     try:
@@ -984,7 +955,24 @@ def main():
         bg_music_path, music_style_name = generate_unique_bg_music(current_idx)
         create_video(bg_music_path=bg_music_path)
 
-        # 4. Upload Video & Cover Image to GitHub Release, then Post with Stepwise Fallbacks
+        # 4. Check TEST_MODE: If True, send preview video to Telegram & skip Instagram upload / state increment
+        if TEST_MODE:
+            preview_caption = (
+                f"🧪 TEST MODE PREVIEW (ప్రశ్న #{current_idx + 1}/{total_rows})\\n"
+                f"🎨 లేఅవుట్: {chosen_layout}\\n"
+                f"🖼️ ఇమేజ్ AI: {bg_provider}\\n"
+                f"🎵 మ్యూజిక్: {music_style_name}\\n\\n"
+                f"{full_caption}"
+            )
+            send_telegram_video("final_reel.mp4", preview_caption)
+            send_telegram(
+                "ℹ️ TEST_MODE ON లో ఉంది కాబట్టి వీడియో Instagram కు అప్‌లోడ్ కాలేదు మరియు state.json మారలేదు. "
+                "మళ్ళీ Instagram లో పోస్ట్ చేయాలంటే GitHub Secrets లో TEST_MODE ని false గా మార్చండి."
+            )
+            print("TEST_MODE run completed successfully. Sent preview to Telegram.")
+            return
+
+        # 5. Production Mode: Upload Video & Cover Image to GitHub Release, then Post to Instagram
         video_url, cover_url, release_id, tag_name = upload_media_to_github_release()
         try:
             applied_mode = post_to_instagram(video_url, cover_url, full_caption)
@@ -1021,4 +1009,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-```
