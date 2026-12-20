@@ -262,28 +262,28 @@ def parse_clean_json(raw_text):
 
 def get_ai_metadata(question, opts):
     """
-    AI స్వయంగా ప్రశ్నలోని అంశాన్ని (Topic) విశ్లేషించి, దానికి సరిపోయే పూర్తి గ్రాఫిక్ టెంప్లేట్ ఫ్రేమ్
-    (ఖాళీ ప్రశ్న కార్డ్ + 4 ఖాళీ ఆప్షన్ బాక్సులు + చుట్టూ థీమ్ ఆర్ట్) కోసం ప్రాంప్ట్ రూపొందిస్తుంది.
+    AI ప్రశ్న అంశానికి తగినట్లుగా:
+    1) పూర్తి టెంప్లేట్ ఫ్రేమ్ కోసం షార్ట్ ప్రాంప్ట్ (template_prompt)
+    2) కేవలం బ్యాక్‌గ్రౌండ్ ఆర్ట్ కోసం షార్ట్ ప్రాంప్ట్ (bg_art_prompt)
+    రెండింటినీ ఇస్తుంది—దీనివల్ల URL పొడవు తక్కువగా ఉండి Pollinations, Cloudflare, HuggingFace 100% పనిచేస్తాయి!
     """
     prompt = f"""
-    You are an expert Telugu Instagram Graphic Designer & Content Creator for "Quiz Times".
+    You are an expert Telugu Instagram Graphic Designer for "Quiz Times".
     Analyze this Telugu MCQ question:
     Question: {question}
     Options: A) {opts[0]}, B) {opts[1]}, C) {opts[2]}, D) {opts[3]}
 
-    We are generating a full vertical 9:16 (1080x1920) blank graphic quiz template via AI image generation, and then our Python script will overlay the Telugu text transparently onto the blank card spaces without drawing any extra boxes.
-    Design a bespoke, visually rich template theme tailored specifically to this question's topic (e.g., if about Andhra Pradesh history/culture: ornate golden heritage borders, Amaravati Stupa, temple gopuram, Kalamkari floral art, Kuchipudi silhouette; if about Space/Science: sleek glowing holographic sci-fi frame, planets, nebulae; if about Sports: dynamic stadium spotlight frame with athletic motifs; if about Geography/Nature: scenic mountains/rivers framing a frosted glass card; if about Literature/GK: ornate scroll or vibrant storybook frame).
-
-    Return ONLY a valid JSON object with these exact 6 keys:
+    Return ONLY a valid JSON object with these exact 7 keys:
     1. "category": Subject category in English (e.g., History, Culture, Science, Geography, Sports, GK).
-    2. "theme_name": A creative 2-3 word English name for the chosen visual design (e.g., "Andhra Heritage Gold", "Cosmic Hologram", "Royal Temple Scroll", "Stadium Neon Arena").
-    3. "accent_hex": A bright, high-contrast hex color code for the footer call-to-action text that matches the theme (e.g., "#F5D061", "#38BDF8", "#FACC15", "#FB923C").
-    4. "template_image_prompt": "Vertical 9:16 social media quiz graphic template design inspired by [specific topic elements]. Rich dark atmospheric background with detailed topic illustrations along the borders and corners. In the top center (around 10% height) is an ornate banner badge with 'QUIZ TIME' written in bold English. In the center (from 18% to 78% height) is a large, sleek, semi-transparent dark frosted glass card with decorative topic-matched borders: the upper part of the card is a clean empty dark area for the question text, and the lower part of the card contains 4 vertically stacked, uniform, empty dark rounded option bars with small decorative letter badges 'A.', 'B.', 'C.', 'D.' on the left of each bar. Keep the inside of the question area and the 4 option bars completely blank and dark so white text can be overlaid cleanly. Strictly NO other text, NO Telugu characters, NO random words."
-    5. "caption": Write a highly engaging, catchy Instagram Reels caption in natural conversational Telugu (2-3 short lines). Start with an attention-grabbing hook/challenge, ask viewers to comment A, B, C, or D below and tag a smart friend. Use expressive emojis. Do NOT reveal the correct answer!
-    6. "hashtags": A string of 6 viral Telugu and English quiz hashtags tailored to the category (3 Telugu hashtags + 3 English hashtags).
+    2. "theme_name": A creative 2-3 word English name for the chosen visual design (e.g., "Indian Map Heritage", "Cosmic Sci-Fi Frame", "Royal Temple Scroll").
+    3. "accent_hex": A vibrant hex color code matching the topic mood (e.g., "#F5D061", "#38BDF8", "#FACC15", "#FB923C").
+    4. "template_prompt": Write a concise 30-word visual prompt for a vertical 9:16 quiz card template inspired by this question's topic. Include topic illustrations along the borders, a top 'QUIZ TIME' badge, a central dark frosted card with blank top area and 4 blank rounded option bars labeled A., B., C., D. No other text.
+    5. "bg_art_prompt": Write a concise 22-word visual prompt for a rich, colorful vertical background illustration matching this question's exact topic (e.g., glowing map of India with cultural monuments, or space planets, or stadium lights), darker in the center, strictly no text.
+    6. "caption": Write an engaging Instagram Reels caption in natural conversational Telugu (2-3 short lines) with a hook, asking viewers to comment A, B, C, or D and tag a friend. Use emojis. Do NOT reveal the answer.
+    7. "hashtags": A string of 6 viral Telugu and English quiz hashtags tailored to the category (3 Telugu + 3 English).
     """
 
-    # Tier 1: Google Gemini API (gemini-3.5-flash-lite with fallback to gemini-2.5-flash)
+    # Tier 1: Google Gemini API
     if GEMINI_API_KEY:
         gemini_models = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
         for g_model in gemini_models:
@@ -302,7 +302,7 @@ def get_ai_metadata(question, opts):
                     g_text = g_res.json()["candidates"][0]["content"]["parts"][0]["text"]
                     data = parse_clean_json(g_text)
                     data["ai_provider"] = f"Google Gemini ({g_model})"
-                    print(f"Metadata & Creative Template Prompt decided via Tier 1: Google Gemini ({g_model})")
+                    print(f"Metadata decided via Tier 1: Google Gemini ({g_model})")
                     return data
                 else:
                     print(f"Gemini ({g_model}) HTTP {g_res.status_code}: {g_res.text[:200]}")
@@ -325,7 +325,7 @@ def get_ai_metadata(question, opts):
             if res.status_code == 200:
                 data = parse_clean_json(res.json()["choices"][0]["message"]["content"])
                 data["ai_provider"] = "Groq AI"
-                print("Metadata & Creative Template Prompt decided via Tier 2: Groq AI")
+                print("Metadata decided via Tier 2: Groq AI")
                 return data
             else:
                 print(f"Groq HTTP {res.status_code}: {res.text[:200]}")
@@ -347,7 +347,7 @@ def get_ai_metadata(question, opts):
 
     data = parse_clean_json(res.json()["choices"][0]["message"]["content"])
     data["ai_provider"] = "OpenRouter AI"
-    print("Metadata & Creative Template Prompt decided via Tier 3: OpenRouter AI")
+    print("Metadata decided via Tier 3: OpenRouter AI")
     return data
 
 
@@ -361,15 +361,81 @@ def hex_to_rgba(hex_str, alpha=255, fallback=(245, 208, 97, 255)):
     return fallback
 
 
-def generate_gradient_template_fallback(output_path="bg.jpg"):
+def try_fetch_ai_image(prompt_text, output_path):
     """
-    Pollinations, Cloudflare, HuggingFace అన్నీ విఫలమైనప్పుడు మాత్రమే ఈ స్థానిక హెరిటేజ్ టెంప్లేట్ తయారవుతుంది.
+    Cloudflare Flux -> HuggingFace Flux -> Pollinations.ai క్రమంలో ఇమేజ్ డౌన్‌లోడ్ చేస్తుంది.
+    (Cloudflare & HuggingFace POST API వాడతాయి కాబట్టి పొడవైన ప్రాంప్ట్‌లకు కూడా 100% పనిచేస్తాయి!)
     """
+    # 1. Cloudflare Workers AI (Flux-1-Schnell) - Fastest & Most Reliable POST API
+    if CF_ACCOUNT_ID and CF_API_TOKEN:
+        try:
+            cf_url = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+            cf_res = requests.post(
+                cf_url,
+                headers={"Authorization": f"Bearer {CF_API_TOKEN}", "Content-Type": "application/json"},
+                json={"prompt": prompt_text, "num_steps": 4},
+                timeout=45
+            )
+            if cf_res.status_code == 200:
+                img_b64 = cf_res.json().get("result", {}).get("image")
+                if img_b64:
+                    with open(output_path, "wb") as f:
+                        f.write(base64.b64decode(img_b64))
+                    Image.open(output_path).verify()
+                    return "Cloudflare Flux"
+            else:
+                print(f"Cloudflare HTTP {cf_res.status_code}: {cf_res.text[:150]}")
+        except Exception as e:
+            print(f"Cloudflare Flux error: {e}")
+
+    # 2. HuggingFace Inference Router (FLUX.1-schnell)
+    if HF_TOKEN:
+        try:
+            hf_url = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
+            hf_res = requests.post(
+                hf_url,
+                headers={"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"},
+                json={"inputs": prompt_text},
+                timeout=45
+            )
+            if hf_res.status_code == 200 and len(hf_res.content) > 5000:
+                with open(output_path, "wb") as f:
+                    f.write(hf_res.content)
+                Image.open(output_path).verify()
+                return "HuggingFace Flux"
+            else:
+                print(f"HuggingFace HTTP {hf_res.status_code}: {hf_res.text[:150]}")
+        except Exception as e:
+            print(f"HuggingFace Flux error: {e}")
+
+    # 3. Pollinations.ai (Shortened clean URL)
+    short_prompt = prompt_text[:220]
+    encoded_prompt = requests.utils.quote(short_prompt)
+    poll_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true&seed={random.randint(1, 99999)}"
+    for attempt in range(2):
+        try:
+            bg_res = requests.get(poll_url, timeout=30)
+            if bg_res.status_code == 200 and len(bg_res.content) > 5000:
+                with open(output_path, "wb") as f:
+                    f.write(bg_res.content)
+                Image.open(output_path).verify()
+                return "Pollinations.ai"
+            else:
+                print(f"Pollinations HTTP {bg_res.status_code}")
+        except Exception as e:
+            print(f"Pollinations error (attempt {attempt + 1}): {e}")
+        time.sleep(2)
+
+    return None
+
+
+def build_rich_gradient_bg(output_path="bg_raw.jpg"):
     palettes = [
-        ((24, 38, 52), (58, 24, 38)),
-        ((18, 46, 56), (22, 28, 58)),
-        ((48, 22, 34), (24, 36, 48)),
-        ((28, 25, 58), (52, 24, 46))
+        ((30, 58, 138), (124, 58, 237)),
+        ((15, 118, 110), (3, 105, 161)),
+        ((153, 27, 27), (180, 83, 9)),
+        ((67, 56, 202), (190, 24, 93)),
+        ((88, 28, 135), (30, 27, 75))
     ]
     c1, c2 = random.choice(palettes)
     img = Image.new("RGB", (1080, 1920))
@@ -383,96 +449,47 @@ def generate_gradient_template_fallback(output_path="bg.jpg"):
 
     overlay = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
     odraw = ImageDraw.Draw(overlay)
-    gold = (212, 175, 55, 255)
-    gold_bright = (245, 208, 97, 255)
+    for _ in range(22):
+        rx, ry, radius = random.randint(-80, 1080), random.randint(-80, 1920), random.randint(60, 260)
+        odraw.ellipse([(rx - radius, ry - radius), (rx + radius, ry + radius)], fill=(255, 255, 255, 24))
+    Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB").save(output_path)
+
+
+def overlay_translucent_template_frame(bg_img, accent_col):
+    """
+    AI గీసిన థీమ్ బ్యాక్‌గ్రౌండ్ ఆర్ట్ (ఉదా: మ్యాప్, ఆలయాలు, గ్రహాలు) చుట్టూ స్పష్టంగా కనిపిస్తూ,
+    మధ్యలో పారదర్శక ఫ్రాస్టెడ్ కార్డు మరియు 4 ఆప్షన్ బార్‌లను నిర్మిస్తుంది.
+    """
+    base = bg_img.convert("RGBA").resize((1080, 1920), Image.Resampling.LANCZOS)
+    overlay = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+
+    # Subtle dark vignette only at edges so background art remains vivid
+    odraw.rectangle([(0, 0), (1080, 1920)], fill=(10, 15, 25, 55))
 
     # Top QUIZ TIME badge
-    odraw.rounded_rectangle([(240, 145), (840, 265)], radius=55, fill=(20, 28, 38, 230), outline=gold, width=5)
-    odraw.text((540, 205), "✦ QUIZ TIME ✦", fill=gold_bright, font=get_font(56, False), anchor="mm")
+    odraw.rounded_rectangle([(230, 145), (850, 265)], radius=55, fill=(15, 23, 35, 210), outline=accent_col, width=5)
+    odraw.text((540, 205), "✦ QUIZ TIME ✦", fill=accent_col, font=get_font(56, False), anchor="mm")
 
-    # Main frosted card
-    odraw.rounded_rectangle([(120, 325), (960, 1435)], radius=40, fill=(16, 24, 34, 215), outline=gold, width=5)
-    odraw.rounded_rectangle([(134, 339), (946, 1421)], radius=30, outline=(212, 175, 55, 130), width=2)
+    # Semi-transparent frosted glass center card (alpha=175 so AI background art shines through!)
+    odraw.rounded_rectangle([(120, 325), (960, 1435)], radius=40, fill=(15, 22, 32, 175), outline=accent_col, width=5)
+    inner_border = (accent_col[0], accent_col[1], accent_col[2], 140)
+    odraw.rounded_rectangle([(134, 339), (946, 1421)], radius=30, outline=inner_border, width=2)
 
-    # 4 empty option slots matching the exact transparent text coordinates
+    # 4 Uniform Option Bars
     labels = ["A.", "B.", "C.", "D."]
     for i in range(4):
         y1 = 770 + (i * 155)
         y2 = y1 + 122
-        odraw.rounded_rectangle([(175, y1), (905, y2)], radius=24, fill=(30, 42, 54, 225), outline=gold, width=3)
-        odraw.rounded_rectangle([(195, y1 + 20), (285, y2 - 20)], radius=18, fill=gold_bright)
+        odraw.rounded_rectangle([(175, y1), (905, y2)], radius=24, fill=(25, 35, 48, 200), outline=accent_col, width=3)
+        odraw.rounded_rectangle([(195, y1 + 20), (285, y2 - 20)], radius=18, fill=accent_col)
         odraw.text((240, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=get_font(40, False), anchor="mm")
 
-    Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB").save(output_path)
+    return Image.alpha_composite(base, overlay)
 
 
-def download_ai_template_image(template_prompt, output_path="bg.jpg"):
-    """
-    100% ఉచిత AI ఇమేజ్ ప్రొవైడర్ల (Pollinations -> Cloudflare Flux -> HuggingFace Flux) ద్వారా
-    ప్రశ్న అంశానికి తగిన పూర్తి ఖాళీ టెంప్లేట్ డిజైన్‌ను జనరేట్ చేస్తుంది.
-    """
-    clean_prompt = template_prompt[:450]
-    encoded_prompt = requests.utils.quote(clean_prompt)
-    poll_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
-    for _ in range(2):
-        try:
-            bg_res = requests.get(poll_url, timeout=30)
-            if bg_res.status_code == 200 and len(bg_res.content) > 5000:
-                with open(output_path, "wb") as f:
-                    f.write(bg_res.content)
-                Image.open(output_path).verify()
-                print("AI Creative Template generated via Tier 1: Pollinations.ai")
-                return "Pollinations.ai (Full AI Template)"
-        except Exception as e:
-            print(f"Pollinations warning: {e}")
-        time.sleep(2)
-
-    if CF_ACCOUNT_ID and CF_API_TOKEN:
-        try:
-            cf_url = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell"
-            cf_res = requests.post(
-                cf_url,
-                headers={"Authorization": f"Bearer {CF_API_TOKEN}", "Content-Type": "application/json"},
-                json={"prompt": template_prompt, "num_steps": 4},
-                timeout=45
-            )
-            if cf_res.status_code == 200:
-                img_b64 = cf_res.json().get("result", {}).get("image")
-                if img_b64:
-                    with open(output_path, "wb") as f:
-                        f.write(base64.b64decode(img_b64))
-                    Image.open(output_path).verify()
-                    print("AI Creative Template generated via Tier 2: Cloudflare Flux")
-                    return "Cloudflare Flux (Full AI Template)"
-        except Exception as e:
-            print(f"Cloudflare Flux warning: {e}")
-
-    if HF_TOKEN:
-        try:
-            hf_url = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
-            hf_res = requests.post(
-                hf_url,
-                headers={"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"},
-                json={"inputs": template_prompt},
-                timeout=45
-            )
-            if hf_res.status_code == 200 and len(hf_res.content) > 5000:
-                with open(output_path, "wb") as f:
-                    f.write(hf_res.content)
-                Image.open(output_path).verify()
-                print("AI Creative Template generated via Tier 3: HuggingFace Flux")
-                return "HuggingFace Flux (Full AI Template)"
-        except Exception as e:
-            print(f"HuggingFace Flux warning: {e}")
-
-    generate_gradient_template_fallback(output_path)
-    print("AI Template generated via Fallback: Local Heritage Template")
-    return "Local Template Fallback"
-
-
-def draw_text_with_shadow(draw, pos, text, font, fill=(255, 255, 255, 255), shadow=(0, 0, 0, 220), anchor="mm", align="center", spacing=16, is_multiline=False):
+def draw_text_with_shadow(draw, pos, text, font, fill=(255, 255, 255, 255), shadow=(0, 0, 0, 235), anchor="mm", align="center", spacing=16, is_multiline=False):
     x, y = pos
-    # Soft drop shadow + subtle outline so Telugu text is crystal-clear over any AI artwork
     offsets = [(-2, 2), (2, 2), (0, 3), (-1, -1), (1, -1)]
     for ox, oy in offsets:
         if is_multiline:
@@ -487,25 +504,36 @@ def draw_text_with_shadow(draw, pos, text, font, fill=(255, 255, 255, 255), shad
 
 
 def create_quiz_image(question, opts, meta, output_path="quiz_card.png"):
-    """
-    AI గీసిన పూర్తి గ్రాఫిక్ టెంప్లేట్‌ను కప్పివేయకుండా (ఎటువంటి కొత్త బాక్సులు గీయకుండా),
-    కేవలం పారదర్శకంగా (Transparent Text Only) తెలుగు ప్రశ్న మరియు ఆప్షన్లను ఖాళీ స్థలాలలో అచ్చువేస్తుంది.
-    """
-    template_prompt = meta.get(
-        "template_image_prompt",
-        "Vertical 9:16 ornate dark royal quiz template with golden borders, top QUIZ TIME header, large dark frosted center card with empty question space and 4 empty dark rounded option bars labeled A., B., C., D. Strictly no other text."
-    )
-    bg_provider = download_ai_template_image(template_prompt, "bg.jpg")
-
-    img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920), Image.Resampling.LANCZOS)
-    draw = ImageDraw.Draw(img)
-
     accent = hex_to_rgba(meta.get("accent_hex", "#F5D061"), 255, (245, 208, 97, 255))
+    template_prompt = meta.get("template_prompt", "")
+    bg_art_prompt = meta.get("bg_art_prompt", f"Vibrant vertical illustration matching {meta.get('category', 'General Knowledge')}, rich colors, no text")
+
+    # Step 1: Try generating Full AI Creative Template directly
+    provider = try_fetch_ai_image(template_prompt, "bg.jpg") if template_prompt else None
+
+    if provider:
+        img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920), Image.Resampling.LANCZOS)
+        used_provider = f"{provider} (Full AI Template)"
+    else:
+        # Step 2: Try generating Topic-Matched AI Background Art + Frosted Frame
+        art_provider = try_fetch_ai_image(bg_art_prompt, "bg_art.jpg")
+        if art_provider:
+            raw_bg = Image.open("bg_art.jpg")
+            img = overlay_translucent_template_frame(raw_bg, accent)
+            used_provider = f"{art_provider} (Topic Art + Frosted Frame)"
+        else:
+            # Step 3: Local Rich Gradient + Frosted Frame Fallback
+            build_rich_gradient_bg("bg_raw.jpg")
+            raw_bg = Image.open("bg_raw.jpg")
+            img = overlay_translucent_template_frame(raw_bg, accent)
+            used_provider = "Gradient + Frosted Frame Fallback"
+
+    draw = ImageDraw.Draw(img)
     q_font = get_font(54, telugu=True)
     opt_font = get_font(44, telugu=True)
     footer_font = get_font(38, telugu=True)
 
-    # 1. Transparent Telugu Question Text Overlay (Centered in the upper card zone)
+    # Transparent Telugu Question Text Overlay
     wrapped_q = textwrap.fill(question, width=21)
     draw_text_with_shadow(
         draw,
@@ -513,14 +541,13 @@ def create_quiz_image(question, opts, meta, output_path="quiz_card.png"):
         wrapped_q,
         font=q_font,
         fill=(255, 255, 255, 255),
-        shadow=(0, 0, 0, 235),
         anchor="mm",
         align="center",
         spacing=18,
         is_multiline=True
     )
 
-    # 2. Transparent Telugu Options Text Overlay (Aligned inside the 4 AI-drawn option bars)
+    # Transparent Telugu Options Text Overlay
     for i in range(4):
         y1 = 770 + (i * 155)
         y2 = y1 + 122
@@ -532,25 +559,23 @@ def create_quiz_image(question, opts, meta, output_path="quiz_card.png"):
             opt_text,
             font=opt_font,
             fill=(255, 255, 255, 255),
-            shadow=(0, 0, 0, 235),
             anchor="lm",
             is_multiline=False
         )
 
-    # 3. Transparent Telugu Call-to-Action Footer (Right below the card, above Instagram UI)
+    # Transparent Telugu Call-to-Action Footer
     draw_text_with_shadow(
         draw,
         (540, 1510),
         "సరైన సమాధానాన్ని కామెంట్ చేయండి!",
         font=footer_font,
         fill=accent,
-        shadow=(0, 0, 0, 240),
         anchor="mm",
         is_multiline=False
     )
 
     img.convert("RGB").save(output_path)
-    return bg_provider
+    return used_provider
 
 
 async def generate_voice(text, out_audio="voice.mp3"):
@@ -708,7 +733,6 @@ def post_to_instagram(video_url, cover_url, caption):
     base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
     city_name, loc_id = get_live_telugu_location()
 
-    # Step 1: Try publishing as a Trial Reel first
     trial_attempts = []
     if loc_id:
         trial_attempts.append((
@@ -754,7 +778,6 @@ def post_to_instagram(video_url, cover_url, caption):
         if pub_res.get("error", {}).get("error_subcode") == 2207078:
             break
 
-    # Step 2: Automatic Fallback to Regular Reel if Trial Reel daily limit is reached
     regular_attempts = []
     if loc_id:
         regular_attempts.append((
@@ -833,11 +856,11 @@ def main():
             str(row["D"]).strip()
         ]
 
-        # 1. AI analyzes question topic & generates bespoke full graphic template prompt + caption
+        # 1. AI analyzes question topic & generates concise prompts + caption
         meta = get_ai_metadata(question, opts)
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
-        # 2. Generate Full AI Creative Template + Transparent Telugu Text Overlay (No PIL Boxes)
+        # 2. Generate AI Creative Template / Topic Art + Transparent Telugu Typography
         bg_provider = create_quiz_image(question, opts, meta, "quiz_card.png")
 
         # 3. Generate Telugu Voice & Distinct Multi-Track BG Music per Reel
@@ -854,7 +877,7 @@ def main():
         bg_music_path, music_style_name = generate_unique_bg_music(current_idx)
         create_video(bg_music_path=bg_music_path)
 
-        # 4. Check TEST_MODE: If True, send preview video to Telegram & skip Instagram upload / state increment
+        # 4. Check TEST_MODE
         if TEST_MODE:
             preview_caption = (
                 f"🧪 TEST MODE PREVIEW (ప్రశ్న #{current_idx + 1}/{total_rows})\n"
