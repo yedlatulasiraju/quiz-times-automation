@@ -474,6 +474,7 @@ def create_quiz_image(question, opts, meta, output_path="quiz_card.png"):
     label_font = get_font(40, telugu=False)
     footer_font = get_font(38, telugu=True)
     labels = ["A.", "B.", "C.", "D."]
+    footer_y = 1525
 
     # 1. ROYAL HERITAGE STYLE (Ornate Frosted Glass + Double Golden Borders)
     if design_style == "royal_heritage":
@@ -482,20 +483,21 @@ def create_quiz_image(question, opts, meta, output_path="quiz_card.png"):
         draw_double_border_card(draw, [(220, 145), (860, 275)], radius=55, fill=card_bg, border_col=accent)
         draw.text((540, 210), "✦ QUIZ TIME ✦", fill=accent, font=title_font, anchor="mm")
 
-        draw_double_border_card(draw, [(115, 330), (965, 1530)], radius=40, fill=card_bg, border_col=accent)
-        draw.line([(360, 415), (720, 415)], fill=accent, width=3)
-        draw.ellipse([(532, 407), (548, 423)], fill=accent)
+        draw_double_border_card(draw, [(115, 325), (965, 1435)], radius=40, fill=card_bg, border_col=accent)
+        draw.line([(360, 405), (720, 405)], fill=accent, width=3)
+        draw.ellipse([(532, 397), (548, 413)], fill=accent)
 
         wrapped_q = textwrap.fill(question, width=21)
-        draw.multiline_text((540, 585), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=18)
+        draw.multiline_text((540, 560), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=18)
 
         for i in range(4):
-            y1 = 815 + (i * 165)
-            y2 = y1 + 128
+            y1 = 770 + (i * 155)
+            y2 = y1 + 122
             draw.rounded_rectangle([(175, y1), (905, y2)], radius=24, fill=opt_bg, outline=accent, width=3)
-            draw.rounded_rectangle([(195, y1 + 22), (285, y2 - 22)], radius=18, fill=accent)
+            draw.rounded_rectangle([(195, y1 + 20), (285, y2 - 20)], radius=18, fill=accent)
             draw.text((240, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
             draw.text((315, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=24, placeholder="..."), fill=(255, 255, 255, 255), font=opt_font, anchor="lm")
+        footer_y = 1515
 
     # 2. TOP HERO SHOWCASE (Top 35% open for topic artwork + 2x2 Option Grid below)
     elif design_style == "top_hero_showcase":
@@ -505,18 +507,19 @@ def create_quiz_image(question, opts, meta, output_path="quiz_card.png"):
         draw.text((540, 195), "QUIZ TIME", fill=(15, 20, 30, 255), font=get_font(54, False), anchor="mm")
 
         wrapped_q = textwrap.fill(question, width=25)
-        draw.rounded_rectangle([(95, 675), (985, 965)], radius=36, fill=card_bg, outline=accent, width=6)
-        draw.multiline_text((540, 820), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=14)
+        draw.rounded_rectangle([(95, 665), (985, 945)], radius=36, fill=card_bg, outline=accent, width=6)
+        draw.multiline_text((540, 805), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=14)
 
-        grid_coords = [(95, 1010, 520, 1190), (560, 1010, 985, 1190), (95, 1225, 520, 1405), (560, 1225, 985, 1405)]
+        grid_coords = [(95, 985, 520, 1160), (560, 985, 985, 1160), (95, 1190, 520, 1365), (560, 1190, 985, 1365)]
         for i in range(4):
             x1, y1, x2, y2 = grid_coords[i]
             draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=30, fill=opt_bg, outline=accent, width=5)
-            draw.ellipse([(x1 + 16, y1 + 45), (x1 + 98, y1 + 127)], fill=accent)
-            draw.text((x1 + 57, y1 + 86), labels[i], fill=(15, 20, 30, 255), font=get_font(38, False), anchor="mm")
+            draw.ellipse([(x1 + 16, y1 + 42), (x1 + 98, y1 + 124)], fill=accent)
+            draw.text((x1 + 57, y1 + 83), labels[i], fill=(15, 20, 30, 255), font=get_font(38, False), anchor="mm")
             draw.multiline_text((x1 + 115, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(255, 255, 255, 255), font=opt_font, anchor="lm", spacing=6)
+        footer_y = 1460
 
-    # 3. BOTTOM HERO SHOWCASE (Question & 2x2 Grid at top + Bottom 35% open for landscape/scenery)
+    # 3. BOTTOM HERO SHOWCASE (Question & 2x2 Grid at top + Call-to-action right below options + Bottom open for scenery)
     elif design_style == "bottom_hero_showcase":
         q_font = get_font(46, telugu=True)
         opt_font = get_font(34, telugu=True)
@@ -534,6 +537,7 @@ def create_quiz_image(question, opts, meta, output_path="quiz_card.png"):
             draw.ellipse([(x1 + 16, y1 + 42), (x1 + 96, y1 + 122)], fill=accent)
             draw.text((x1 + 56, y1 + 82), labels[i], fill=(15, 20, 30, 255), font=get_font(38, False), anchor="mm")
             draw.multiline_text((x1 + 112, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(255, 255, 255, 255), font=opt_font, anchor="lm", spacing=6)
+        footer_y = 1045
 
     # 4. NEON CYBER SPACE STYLE (Glowing Pill Options + Futuristic Frame)
     elif design_style == "neon_cyber_space":
@@ -543,16 +547,17 @@ def create_quiz_image(question, opts, meta, output_path="quiz_card.png"):
         draw.text((540, 225), "QUIZ TIME", fill=accent, font=title_font, anchor="mm")
 
         wrapped_q = textwrap.fill(question, width=23)
-        draw.rounded_rectangle([(110, 345), (970, 725)], radius=45, fill=card_bg, outline=accent, width=6)
-        draw.multiline_text((540, 535), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
+        draw.rounded_rectangle([(110, 340), (970, 700)], radius=45, fill=card_bg, outline=accent, width=6)
+        draw.multiline_text((540, 520), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
 
         for i in range(4):
-            y1 = 785 + (i * 165)
-            y2 = y1 + 130
+            y1 = 755 + (i * 155)
+            y2 = y1 + 125
             draw.rounded_rectangle([(130, y1), (950, y2)], radius=65, fill=opt_bg, outline=accent, width=5)
-            draw.ellipse([(148, y1 + 15), (248, y2 - 15)], fill=accent)
-            draw.text((198, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
+            draw.ellipse([(148, y1 + 14), (244, y2 - 14)], fill=accent)
+            draw.text((196, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
             draw.text((275, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=24, placeholder="..."), fill=(255, 255, 255, 255), font=opt_font, anchor="lm")
+        footer_y = 1465
 
     # 5. COMIC POP ARENA STYLE (Bold Hard-Shadow Geometric Blocks)
     elif design_style == "comic_pop_arena":
@@ -562,18 +567,19 @@ def create_quiz_image(question, opts, meta, output_path="quiz_card.png"):
         draw.text((540, 225), "QUIZ TIME!", fill=(15, 20, 30, 255), font=title_font, anchor="mm")
 
         wrapped_q = textwrap.fill(question, width=23)
-        draw.rectangle([(122, 357), (982, 737)], fill=(0, 0, 0, 220))
-        draw.rectangle([(110, 345), (970, 725)], fill=card_bg, outline=accent, width=7)
-        draw.multiline_text((540, 535), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
+        draw.rectangle([(122, 352), (982, 712)], fill=(0, 0, 0, 220))
+        draw.rectangle([(110, 340), (970, 700)], fill=card_bg, outline=accent, width=7)
+        draw.multiline_text((540, 520), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
 
         for i in range(4):
-            y1 = 785 + (i * 165)
-            y2 = y1 + 128
+            y1 = 755 + (i * 155)
+            y2 = y1 + 122
             draw.rectangle([(140, y1 + 10), (960, y2 + 10)], fill=(0, 0, 0, 220))
             draw.rectangle([(130, y1), (950, y2)], fill=opt_bg, outline=accent, width=5)
             draw.rectangle([(130, y1), (235, y2)], fill=accent)
             draw.text((182, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
             draw.text((265, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=24, placeholder="..."), fill=(255, 255, 255, 255), font=opt_font, anchor="lm")
+        footer_y = 1465
 
     # 6. STORYBOOK CLASSROOM STYLE (Dashed Playful Borders)
     else:
@@ -583,19 +589,22 @@ def create_quiz_image(question, opts, meta, output_path="quiz_card.png"):
         draw.text((540, 225), "QUIZ TIME!", fill=(15, 20, 30, 255), font=title_font, anchor="mm")
 
         wrapped_q = textwrap.fill(question, width=23)
-        draw_dashed_rounded_rect(draw, [(110, 345), (970, 725)], radius=40, fill=card_bg, outline=accent, width=7)
-        draw.multiline_text((540, 535), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
+        draw_dashed_rounded_rect(draw, [(110, 340), (970, 700)], radius=40, fill=card_bg, outline=accent, width=7)
+        draw.multiline_text((540, 520), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
 
         for i in range(4):
-            y1 = 785 + (i * 165)
-            y2 = y1 + 130
+            y1 = 755 + (i * 155)
+            y2 = y1 + 125
             draw.rounded_rectangle([(130, y1), (950, y2)], radius=30, fill=opt_bg, outline=accent, width=5)
-            draw.rounded_rectangle([(148, y1 + 18), (242, y2 - 18)], radius=18, fill=accent)
+            draw.rounded_rectangle([(148, y1 + 16), (242, y2 - 16)], radius=18, fill=accent)
             draw.text((195, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
             draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=24, placeholder="..."), fill=(255, 255, 255, 255), font=opt_font, anchor="lm")
+        footer_y = 1465
 
-    # Bottom Telugu Call-to-Action Footer (Consistent across all designs)
-    draw.text((540, 1615), "సరైన సమాధానాన్ని కామెంట్ చేయండి!", fill=accent, font=footer_font, anchor="mm")
+    # Prominent High-Contrast Pill Badge for Call-To-Action right below the options
+    pill_box = [(165, footer_y - 44), (915, footer_y + 44)]
+    draw.rounded_rectangle(pill_box, radius=44, fill=card_bg, outline=accent, width=4)
+    draw.text((540, footer_y + 2), "సరైన సమాధానాన్ని కామెంట్ చేయండి!", fill=accent, font=footer_font, anchor="mm")
 
     img.convert("RGB").save(output_path)
     return bg_provider
@@ -789,15 +798,29 @@ def post_to_instagram(video_url, cover_url, caption):
     if not is_finished:
         raise Exception(f"Instagram video processing timed out after 300s: {last_status_res}")
 
-    pub_res = requests.post(
-        f"{base_url}/media_publish",
-        data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN}
-    ).json()
+    # Retry media_publish up to 4 times on transient Meta API errors (code 2 / is_transient)
+    last_pub_res = {}
+    for attempt_num in range(1, 5):
+        pub_res = requests.post(
+            f"{base_url}/media_publish",
+            data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN},
+            timeout=30
+        ).json()
+        last_pub_res = pub_res
 
-    if "id" not in pub_res:
-        raise Exception(f"Publish failed: {pub_res}")
+        if "id" in pub_res:
+            return applied_mode
 
-    return applied_mode
+        err = pub_res.get("error", {})
+        is_transient = err.get("is_transient", False) or err.get("code") in (1, 2)
+        if is_transient and attempt_num < 4:
+            wait_sec = attempt_num * 10
+            print(f"Transient Instagram publish error (attempt {attempt_num}/4), retrying in {wait_sec}s: {pub_res}")
+            time.sleep(wait_sec)
+        else:
+            break
+
+    raise Exception(f"Publish failed: {last_pub_res}")
 
 
 def main():
