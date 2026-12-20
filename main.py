@@ -43,12 +43,12 @@ def send_telegram(message):
 def get_font(size, telugu=False):
     if telugu:
         telugu_fonts = [
-            ("BalooTammudu2-Bold.ttf", "https://raw.githubusercontent.com/google/fonts/main/ofl/balootammudu2/BalooTammudu2-Bold.ttf", 700),
-            ("Ramabhadra-Regular.ttf", "https://raw.githubusercontent.com/google/fonts/main/ofl/ramabhadra/Ramabhadra-Regular.ttf", None),
-            ("NTR-Regular.ttf", "https://raw.githubusercontent.com/google/fonts/main/ofl/ntr/NTR-Regular.ttf", None),
-            ("Mallanna-Regular.ttf", "https://raw.githubusercontent.com/google/fonts/main/ofl/mallanna/Mallanna-Regular.ttf", None),
-            ("Mandali-Regular.ttf", "https://raw.githubusercontent.com/google/fonts/main/ofl/mandali/Mandali-Regular.ttf", None),
-            ("NotoSansTelugu-Bold.ttf", "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstelugu/NotoSansTelugu%5Bwdth%2Cwght%5D.ttf", 700)
+            ("BalooTammudu2-Bold.ttf", "https://github.com/google/fonts/raw/main/ofl/balootammudu2/BalooTammudu2%5Bwght%5D.ttf", 700),
+            ("Ramabhadra-Regular.ttf", "https://github.com/google/fonts/raw/main/ofl/ramabhadra/Ramabhadra-Regular.ttf", None),
+            ("NTR-Regular.ttf", "https://github.com/google/fonts/raw/main/ofl/ntr/NTR-Regular.ttf", None),
+            ("Mallanna-Regular.ttf", "https://github.com/google/fonts/raw/main/ofl/mallanna/Mallanna-Regular.ttf", None),
+            ("Mandali-Regular.ttf", "https://github.com/google/fonts/raw/main/ofl/mandali/Mandali-Regular.ttf", None),
+            ("NotoSansTelugu-Bold.ttf", "https://github.com/google/fonts/raw/main/ofl/notosanstelugu/NotoSansTelugu%5Bwdth%2Cwght%5D.ttf", 700)
         ]
         random.shuffle(telugu_fonts)
 
@@ -243,56 +243,58 @@ def parse_clean_json(raw_text):
 
 def get_ai_metadata(question, opts, layout_theme, art_style):
     composition_hint = {
-        "split_character_right": "Place cute 3D Pixar-style Indian school kids thinking with hand on chin on the LEFT side of the vertical frame, leaving the right side slightly cleaner.",
-        "split_character_left": "Place a cute 3D cartoon professor or curious kids looking up with question marks on the RIGHT side of the vertical frame, leaving the left side slightly cleaner.",
-        "top_hero_grid": "Place a vibrant central illustration of the question topic in the TOP 35% of the vertical frame, with soft glowing bokeh below.",
-        "bottom_hero_top_q": "Place a vibrant detailed illustration of the question topic in the BOTTOM 35% of the vertical frame, with bright sky and clouds above.",
-        "neon_cyber_arena": "Futuristic 3D quiz game show studio background with glowing spotlights and floating 3D question marks, deep royal blue and gold colors.",
-        "storybook_dashed": "Bright colorful fantasy storybook landscape with floating glowing lightbulbs and colorful question marks in the background.",
-        "golden_royal_frame": "Luxurious royal palace museum backdrop with warm golden dust particles, marble pillars, and dramatic studio lighting.",
-        "comic_pop_art": "Vibrant retro comic pop-art sunburst background with halftone dots, dynamic action stars, and bright contrasting colors.",
+        "split_character_right": "Place cute 3D Pixar-style Indian school kids thinking with hand on chin on the LEFT side of the vertical frame, leaving the right side slightly cleaner for text cards.",
+        "split_character_left": "Place a cute 3D cartoon professor or curious kids looking up with question marks on the RIGHT side of the vertical frame, leaving the left side slightly cleaner for text cards.",
+        "top_hero_grid": "Place a vibrant central illustration of the question topic in the TOP 35% of the vertical frame, with soft glowing bokeh and a subtle blank frame area below.",
+        "bottom_hero_top_q": "Place a vibrant detailed illustration of the question topic in the BOTTOM 35% of the vertical frame, with bright sky and a subtle blank frame area above.",
+        "neon_cyber_arena": "Futuristic 3D quiz game show studio background with glowing spotlights and floating 3D question marks, deep royal blue and gold colors, with a clean dark center frame.",
+        "storybook_dashed": "Bright colorful fantasy storybook landscape with floating glowing lightbulbs and colorful question marks around the borders, keeping the center clean.",
+        "golden_royal_frame": "Luxurious royal palace museum backdrop with warm golden dust particles, ornate cultural pillars around the borders, and a clean dark center frame.",
+        "comic_pop_art": "Vibrant retro comic pop-art sunburst background with halftone dots, dynamic action stars around the edges, and a clean center space.",
         "glass_minimalist": "Dreamy pastel aurora gradient sky with soft glowing floating glass spheres and gentle light rays.",
         "chalkboard_classroom": "Charming animated classroom blackboard background with cute chalk doodles of stars, rockets, globes, and lightbulbs around the edges.",
-        "floating_islands_2x2": "Magical floating sky islands in a bright sunset sky with waterfalls and glowing crystals.",
-        "festival_lantern_glow": "Warm festive evening sky filled with glowing golden floating lanterns, sparkles, and rich twilight colors."
+        "floating_islands_2x2": "Magical floating sky islands in a bright sunset sky with waterfalls and glowing crystals around the top and bottom.",
+        "festival_lantern_glow": "Warm festive evening sky filled with glowing golden floating lanterns, sparkles, and rich twilight colors around the borders."
     }.get(layout_theme, "Vivid colorful vertical background illustration related to the topic.")
 
     prompt = f"""
-You are an expert Telugu Instagram content creator for a viral quiz page called "Quiz Times".
-Analyze this Telugu MCQ question:
-Question: {question}
-Options: A) {opts[0]}, B) {opts[1]}, C) {opts[2]}, D) {opts[3]}
-Return ONLY a valid JSON object with these exact 5 keys:
-1. "category": The subject category in English (e.g., Science, Geography, History, Sports, GK).
-2. "theme_visuals": Describe specific cultural, historical, or thematic background visual elements that match the exact topic of this question in English (e.g., "ancient Amaravati Stupa, traditional temple architecture, Kalamkari art motifs in royal gold and deep teal" or "glowing planets, nebulae, and rockets in deep space blue").
-3. "image_prompt": "Art Style: {art_style}. Composition: {composition_hint} Subject: Visual elements inspired by the question topic. Strictly NO text, NO letters, NO numbers, NO words in the image."
-4. "caption": Write a highly engaging, catchy Instagram Reels caption in natural conversational Telugu (2-3 short lines). Start with an attention-grabbing hook/challenge (e.g., '🧠 మీ మెదడుకు ఒక చిన్న పరీక్ష!' or '🤔 90% మంది దీనికి తప్పు సమాధానం చెబుతారు!'), then ask viewers to comment A, B, C, or D below and tag a smart friend. Use expressive emojis. Do NOT reveal the correct answer!
-5. "hashtags": A string of 6 viral Telugu and English quiz hashtags tailored to the category (3 Telugu hashtags + 3 English hashtags, e.g., "#TeluguQuiz #TeluguGK #QuizTimesTelugu #DailyTrivia #BrainTeaser #GeneralKnowledge").
-"""
+    You are an expert Telugu Instagram content creator for a viral quiz page called "Quiz Times".
+    Analyze this Telugu MCQ question:
+    Question: {question}
+    Options: A) {opts[0]}, B) {opts[1]}, C) {opts[2]}, D) {opts[3]}
 
-    # Tier 1: Google Gemini API (gemini-2.5-flash)
+    Return ONLY a valid JSON object with these exact 4 keys:
+    1. "category": The subject category in English (e.g., Science, Geography, History, Sports, GK).
+    2. "image_prompt": "Art Style: {art_style}. Composition: {composition_hint} Subject: Create a rich, culturally and contextually accurate vertical background illustration specifically matching the core subject of the question (for example, if it's about Andhra Pradesh, include subtle illustrations of Amaravati Stupa, traditional temple architecture, and Kalamkari motifs around the borders; if Space, include planets and nebulae; if Sports, include stadium spotlights). Keep the center clean for overlay cards. Strictly NO text, NO letters, NO numbers, NO words in the image."
+    3. "caption": Write a highly engaging, catchy Instagram Reels caption in natural conversational Telugu (2-3 short lines). Start with an attention-grabbing hook/challenge (e.g., '🧠 మీ మెదడుకు ఒక చిన్న పరీక్ష!' or '🤔 90% మంది దీనికి తప్పు సమాధానం చెబుతారు!'), then ask viewers to comment A, B, C, or D below and tag a smart friend. Use expressive emojis. Do NOT reveal the correct answer!
+    4. "hashtags": A string of 6 viral Telugu and English quiz hashtags tailored to the category (3 Telugu hashtags + 3 English hashtags, e.g., "#TeluguQuiz #TeluguGK #QuizTimesTelugu #DailyTrivia #BrainTeaser #GeneralKnowledge").
+    """
+
+    # Tier 1: Google Gemini API (gemini-3.5-flash-lite with fallback to gemini-2.5-flash)
     if GEMINI_API_KEY:
-        try:
-            gemini_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
-            g_res = requests.post(
-                gemini_url,
-                headers={"Content-Type": "application/json"},
-                json={
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"responseMimeType": "application/json"}
-                },
-                timeout=30
-            )
-            if g_res.status_code == 200:
-                g_text = g_res.json()["candidates"][0]["content"]["parts"][0]["text"]
-                data = parse_clean_json(g_text)
-                data["ai_provider"] = "Google Gemini"
-                print("Metadata generated via Tier 1: Google Gemini")
-                return data
-            else:
-                print(f"Gemini HTTP {g_res.status_code}: {g_res.text[:200]}")
-        except Exception as e:
-            print(f"Gemini failed, falling back to Groq: {e}")
+        gemini_models = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
+        for g_model in gemini_models:
+            try:
+                gemini_url = f"https://generativelanguage.googleapis.com/v1beta/models/{g_model}:generateContent?key={GEMINI_API_KEY}"
+                g_res = requests.post(
+                    gemini_url,
+                    headers={"Content-Type": "application/json"},
+                    json={
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {"responseMimeType": "application/json"}
+                    },
+                    timeout=30
+                )
+                if g_res.status_code == 200:
+                    g_text = g_res.json()["candidates"][0]["content"]["parts"][0]["text"]
+                    data = parse_clean_json(g_text)
+                    data["ai_provider"] = f"Google Gemini ({g_model})"
+                    print(f"Metadata generated via Tier 1: Google Gemini ({g_model})")
+                    return data
+                else:
+                    print(f"Gemini ({g_model}) HTTP {g_res.status_code}: {g_res.text[:200]}")
+            except Exception as e:
+                print(f"Gemini ({g_model}) failed: {e}")
 
     # Tier 2: Groq API
     if GROQ_API_KEY:
@@ -329,106 +331,11 @@ Return ONLY a valid JSON object with these exact 5 keys:
     )
     if res.status_code != 200:
         raise Exception(f"All AI providers failed. OpenRouter ({res.status_code}): {res.text}")
+
     data = parse_clean_json(res.json()["choices"][0]["message"]["content"])
     data["ai_provider"] = "OpenRouter AI"
     print("Metadata generated via Tier 3: OpenRouter AI")
     return data
-
-
-def verify_telugu_text_in_image(image_path, question, opts):
-    """Gemini Vision ద్వారా జనరేట్ అయిన ఇమేజ్‌లోని తెలుగు అక్షరాలు సరిగ్గా ఉన్నాయో లేదో తనిఖీ చేస్తుంది."""
-    if not GEMINI_API_KEY:
-        return False
-    try:
-        with open(image_path, "rb") as f:
-            img_b64 = base64.b64encode(f.read()).decode("utf-8")
-        verify_prompt = f"""
-Inspect this quiz image carefully. Check if the Telugu script is legible, properly rendered (no broken conjuncts/garbled characters), and matches this exact text:
-Question: {question}
-Option A: {opts[0]}
-Option B: {opts[1]}
-Option C: {opts[2]}
-Option D: {opts[3]}
-Also ensure NO option is highlighted as the correct answer (all 4 option boxes must look uniform).
-Return ONLY valid JSON: {{"is_valid": true}} or {{"is_valid": false, "reason": "brief explanation"}}
-"""
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
-        res = requests.post(
-            url,
-            headers={"Content-Type": "application/json"},
-            json={
-                "contents": [{
-                    "parts": [
-                        {"text": verify_prompt},
-                        {"inlineData": {"mimeType": "image/png", "data": img_b64}}
-                    ]
-                }],
-                "generationConfig": {"responseMimeType": "application/json"}
-            },
-            timeout=30
-        )
-        if res.status_code == 200:
-            result = parse_clean_json(res.json()["candidates"][0]["content"]["parts"][0]["text"])
-            print(f"Gemini Telugu Verification Result: {result}")
-            return bool(result.get("is_valid", False))
-    except Exception as e:
-        print(f"Telugu verification error: {e}")
-        return False
-
-
-def generate_direct_gemini_template(question, opts, theme_visuals, output_path="quiz_card.png"):
-    """Gemini Image Generation ద్వారా నేరుగా 9:16 థీమ్ ఆధారిత తెలుగు క్విజ్ టెంప్లేట్ జనరేట్ చేస్తుంది."""
-    if not GEMINI_API_KEY:
-        return False
-    template_prompt = (
-        f"A visually stunning, culturally rich vertical Instagram Reels quiz graphic template (9:16 aspect ratio) "
-        f"featuring ultra-crisp, legible Telugu typography. "
-        f"Background: Artistic illustrations of {theme_visuals}, blended harmoniously in rich deep tones with a soft dark vignette around the edges. "
-        f"Center Layout: A sleek, semi-transparent dark frosted glass card with ornate golden borders. "
-        f"At the top of the card is a golden badge reading 'QUIZ TIME'. "
-        f"Inside the card, the question is written clearly in bold, sharp, white Telugu script: '{question}'. "
-        f"Below the question are four uniform, neatly arranged dark rounded option boxes with golden letter badges (all four boxes styled identically without any pre-selected highlight): "
-        f"'A. {opts[0]}', 'B. {opts[1]}', 'C. {opts[2]}', 'D. {opts[3]}'. "
-        f"At the bottom, small neat Telugu text reads 'సరైన సమాధానాన్ని కామెంట్ చేయండి!'. "
-        f"Professional social media graphic design, high contrast, ultra-legible Telugu script."
-    )
-    models_to_try = [
-        "gemini-2.5-flash-image",
-        "gemini-2.0-flash-exp-image-generation"
-    ]
-    for model_name in models_to_try:
-        try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={GEMINI_API_KEY}"
-            payload = {
-                "contents": [{"parts": [{"text": template_prompt}]}],
-                "generationConfig": {
-                    "responseModalities": ["IMAGE"]
-                }
-            }
-            if model_name == "gemini-2.5-flash-image":
-                payload["generationConfig"]["imageConfig"] = {"aspectRatio": "9:16"}
-            res = requests.post(url, headers={"Content-Type": "application/json"}, json=payload, timeout=60)
-            if res.status_code == 200:
-                candidates = res.json().get("candidates", [])
-                for cand in candidates:
-                    for part in cand.get("content", {}).get("parts", []):
-                        inline = part.get("inlineData")
-                        if inline and inline.get("data"):
-                            raw_bytes = base64.b64decode(inline["data"])
-                            with open("temp_gemini_card.png", "wb") as f:
-                                f.write(raw_bytes)
-                            img = Image.open("temp_gemini_card.png").convert("RGB").resize((1080, 1920), Image.Resampling.LANCZOS)
-                            img.save(output_path)
-                            if verify_telugu_text_in_image(output_path, question, opts):
-                                print(f"Direct Telugu template generated & verified via {model_name}")
-                                return True
-                            else:
-                                print(f"Telugu text check failed on {model_name}, falling back...")
-            else:
-                print(f"{model_name} HTTP {res.status_code}: {res.text[:200]}")
-        except Exception as e:
-            print(f"Direct Gemini image generation error ({model_name}): {e}")
-    return False
 
 
 def generate_gradient_fallback(output_path="bg.jpg"):
@@ -450,6 +357,7 @@ def generate_gradient_fallback(output_path="bg.jpg"):
         g = int(c1[1] * (1 - ratio) + c2[1] * ratio)
         b = int(c1[2] * (1 - ratio) + c2[2] * ratio)
         draw.line([(0, y), (1080, y)], fill=(r, g, b))
+
     overlay = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
     odraw = ImageDraw.Draw(overlay)
     for _ in range(18):
@@ -459,7 +367,9 @@ def generate_gradient_fallback(output_path="bg.jpg"):
 
 
 def download_background_image(image_prompt, output_path="bg.jpg"):
-    encoded_prompt = requests.utils.quote(image_prompt[:380])
+    # Keep prompt concise so Pollinations URL never overflows
+    clean_prompt = image_prompt[:380]
+    encoded_prompt = requests.utils.quote(clean_prompt)
     poll_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
     for _ in range(2):
         try:
@@ -496,7 +406,7 @@ def download_background_image(image_prompt, output_path="bg.jpg"):
 
     if HF_TOKEN:
         try:
-            hf_url = "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell"
+            hf_url = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
             hf_res = requests.post(
                 hf_url,
                 headers={"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"},
@@ -542,13 +452,15 @@ def draw_decorative_stickers(draw):
 
 def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="quiz_card.png"):
     bg_provider = download_background_image(image_prompt, "bg.jpg")
+
     img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920))
-    overlay = Image.new("RGBA", img.size, (0, 0, 0, 50))
+    overlay = Image.new("RGBA", img.size, (0, 0, 0, 45))
     img = Image.alpha_composite(img, overlay)
     draw = ImageDraw.Draw(img)
 
+    # 6 Distinct Non-Green Color Palettes (Strictly NO Green)
     color_palettes = [
-        [(225, 29, 72), (37, 99, 235), (147, 51, 234), (234, 179, 8)],
+        [(225, 29, 72), (37, 99, 235), (147, 51, 234), (234, 88, 12)],
         [(219, 39, 119), (2, 132, 199), (124, 58, 237), (217, 119, 6)],
         [(220, 38, 38), (29, 78, 216), (162, 28, 175), (194, 65, 12)],
         [(190, 18, 60), (67, 56, 202), (109, 40, 217), (180, 83, 9)],
@@ -557,6 +469,7 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
     ]
     colors = random.choice(color_palettes)
     labels = ["A", "B", "C", "D"]
+
     title_font = get_font(64, telugu=False)
     label_font = get_font(44, telugu=False)
     footer_font = get_font(40, telugu=False)
@@ -569,12 +482,12 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.rounded_rectangle([(430, 175), (990, 295)], radius=30, fill=(250, 204, 21, 255), outline=(120, 53, 15, 255), width=7)
         draw.text((710, 235), "QUIZ TIME!", fill=(30, 27, 75, 255), font=title_font, anchor="mm")
         wrapped_q = textwrap.fill(question, width=18)
-        draw_dashed_rounded_rect(draw, [(420, 340), (1000, 740)], radius=35, fill=(255, 255, 255, 245), outline=(147, 51, 234, 255), width=6)
+        draw_dashed_rounded_rect(draw, [(420, 340), (1000, 740)], radius=35, fill=(255, 255, 255, 235), outline=(147, 51, 234, 255), width=6)
         draw.multiline_text((710, 540), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
         for i in range(4):
             y1 = 785 + (i * 150)
             y2 = y1 + 120
-            draw.rounded_rectangle([(420, y1), (1000, y2)], radius=60, fill=(255, 255, 255, 248), outline=colors[i], width=6)
+            draw.rounded_rectangle([(420, y1), (1000, y2)], radius=60, fill=(255, 255, 255, 240), outline=colors[i], width=6)
             draw.ellipse([(432, y1 + 10), (532, y2 - 10)], fill=colors[i])
             draw.text((482, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
             draw.text((552, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=20, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
@@ -587,12 +500,12 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.rounded_rectangle([(80, 175), (650, 295)], radius=30, fill=(255, 107, 0, 255), outline=(255, 255, 255, 255), width=6)
         draw.text((365, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
         wrapped_q = textwrap.fill(question, width=18)
-        draw_dashed_rounded_rect(draw, [(75, 340), (665, 740)], radius=35, fill=(255, 255, 255, 245), outline=(37, 99, 235, 255), width=6)
+        draw_dashed_rounded_rect(draw, [(75, 340), (665, 740)], radius=35, fill=(255, 255, 255, 235), outline=(37, 99, 235, 255), width=6)
         draw.multiline_text((370, 540), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
         for i in range(4):
             y1 = 785 + (i * 150)
             y2 = y1 + 120
-            draw.rounded_rectangle([(75, y1), (665, y2)], radius=60, fill=(255, 255, 255, 248), outline=colors[i], width=6)
+            draw.rounded_rectangle([(75, y1), (665, y2)], radius=60, fill=(255, 255, 255, 240), outline=colors[i], width=6)
             draw.ellipse([(87, y1 + 10), (187, y2 - 10)], fill=colors[i])
             draw.text((137, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
             draw.text((207, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=20, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
@@ -604,12 +517,12 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.rounded_rectangle([(240, 155), (840, 255)], radius=30, fill=(250, 204, 21, 245), outline=(255, 255, 255, 255), width=5)
         draw.text((540, 205), "QUIZ TIME!", fill=(20, 20, 20, 255), font=get_font(56, False), anchor="mm")
         wrapped_q = textwrap.fill(question, width=25)
-        draw.rounded_rectangle([(100, 670), (980, 960)], radius=36, fill=(255, 255, 255, 248), outline=(234, 88, 12, 255), width=7)
+        draw.rounded_rectangle([(100, 670), (980, 960)], radius=36, fill=(255, 255, 255, 238), outline=(234, 88, 12, 255), width=7)
         draw.multiline_text((540, 815), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
         grid_coords = [(95, 1005, 520, 1185), (555, 1005, 980, 1185), (95, 1220, 520, 1400), (555, 1220, 980, 1400)]
         for i in range(4):
             x1, y1, x2, y2 = grid_coords[i]
-            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 248), outline=colors[i], width=6)
+            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 240), outline=colors[i], width=6)
             draw.ellipse([(x1 + 14, y1 + 42), (x1 + 102, y1 + 130)], fill=colors[i])
             draw.text((x1 + 58, y1 + 86), labels[i], fill=(255, 255, 255), font=get_font(42, False), anchor="mm")
             draw.multiline_text((x1 + 120, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(20, 20, 20), font=get_font(35, True), anchor="lm", spacing=6)
@@ -621,12 +534,12 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.rounded_rectangle([(240, 150), (840, 245)], radius=30, fill=(225, 29, 72, 250), outline=(255, 255, 255, 255), width=5)
         draw.text((540, 197), "QUIZ TIME!", fill=(255, 255, 255, 255), font=get_font(54, False), anchor="mm")
         wrapped_q = textwrap.fill(question, width=25)
-        draw.rounded_rectangle([(100, 280), (980, 560)], radius=36, fill=(255, 255, 255, 248), outline=(37, 99, 235, 255), width=7)
+        draw.rounded_rectangle([(100, 280), (980, 560)], radius=36, fill=(255, 255, 255, 238), outline=(37, 99, 235, 255), width=7)
         draw.multiline_text((540, 420), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=14)
         grid_coords = [(95, 595, 520, 765), (555, 595, 980, 765), (95, 795, 520, 965), (555, 795, 980, 965)]
         for i in range(4):
             x1, y1, x2, y2 = grid_coords[i]
-            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 248), outline=colors[i], width=6)
+            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=35, fill=(255, 255, 255, 240), outline=colors[i], width=6)
             draw.ellipse([(x1 + 14, y1 + 38), (x1 + 98, y1 + 122)], fill=colors[i])
             draw.text((x1 + 56, y1 + 80), labels[i], fill=(255, 255, 255), font=get_font(40, False), anchor="mm")
             draw.multiline_text((x1 + 115, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(20, 20, 20), font=get_font(34, True), anchor="lm", spacing=6)
@@ -639,12 +552,12 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.rounded_rectangle([(200, 175), (880, 295)], radius=45, fill=(147, 51, 234, 255), outline=(250, 204, 21, 255), width=6)
         draw.text((540, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
         wrapped_q = textwrap.fill(question, width=23)
-        draw.rounded_rectangle([(105, 360), (975, 730)], radius=40, fill=(15, 23, 42, 235), outline=(56, 189, 248, 255), width=7)
+        draw.rounded_rectangle([(105, 360), (975, 730)], radius=40, fill=(15, 23, 42, 220), outline=(56, 189, 248, 255), width=7)
         draw.multiline_text((540, 545), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
         for i in range(4):
             y1 = 795 + (i * 165)
             y2 = y1 + 130
-            draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(30, 41, 59, 240), outline=colors[i], width=6)
+            draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(30, 41, 59, 225), outline=colors[i], width=6)
             draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
             draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
             draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(255, 255, 255), font=opt_font, anchor="lm")
@@ -658,13 +571,13 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.text((540, 235), "QUIZ TIME!", fill=(15, 23, 42, 255), font=title_font, anchor="mm")
         wrapped_q = textwrap.fill(question, width=23)
         draw.rectangle([(112, 368), (982, 738)], fill=(15, 23, 42, 255))
-        draw.rectangle([(100, 356), (970, 726)], fill=(255, 255, 255, 252), outline=(225, 29, 72, 255), width=7)
+        draw.rectangle([(100, 356), (970, 726)], fill=(255, 255, 255, 240), outline=(225, 29, 72, 255), width=7)
         draw.multiline_text((535, 541), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
         for i in range(4):
             y1 = 795 + (i * 165)
             y2 = y1 + 128
             draw.rectangle([(126, y1 + 8), (966, y2 + 8)], fill=(15, 23, 42, 255))
-            draw.rectangle([(118, y1), (958, y2)], fill=(255, 255, 255, 252), outline=colors[i], width=6)
+            draw.rectangle([(118, y1), (958, y2)], fill=(255, 255, 255, 240), outline=colors[i], width=6)
             draw.rectangle([(118, y1), (225, y2)], fill=colors[i])
             draw.text((171, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
             draw.text((255, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(15, 23, 42), font=opt_font, anchor="lm")
@@ -677,12 +590,12 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
         draw.rounded_rectangle([(200, 175), (880, 295)], radius=35, fill=(225, 29, 72, 255), outline=(255, 255, 255, 255), width=6)
         draw.text((540, 235), "QUIZ TIME!", fill=(255, 255, 255, 255), font=title_font, anchor="mm")
         wrapped_q = textwrap.fill(question, width=23)
-        draw_dashed_rounded_rect(draw, [(105, 360), (975, 730)], radius=40, fill=(255, 255, 255, 248), outline=(147, 51, 234, 255), width=7)
+        draw_dashed_rounded_rect(draw, [(105, 360), (975, 730)], radius=40, fill=(255, 255, 255, 238), outline=(147, 51, 234, 255), width=7)
         draw.multiline_text((540, 545), wrapped_q, fill=(15, 23, 42, 255), font=q_font, anchor="mm", align="center", spacing=16)
         for i in range(4):
             y1 = 795 + (i * 165)
             y2 = y1 + 130
-            draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(255, 255, 255, 248), outline=colors[i], width=6)
+            draw.rounded_rectangle([(120, y1), (960, y2)], radius=65, fill=(255, 255, 255, 240), outline=colors[i], width=6)
             draw.ellipse([(135, y1 + 12), (241, y2 - 12)], fill=colors[i])
             draw.text((188, (y1 + y2) // 2), labels[i], fill=(255, 255, 255), font=label_font, anchor="mm")
             draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=25, placeholder="..."), fill=(20, 20, 20), font=opt_font, anchor="lm")
@@ -738,9 +651,11 @@ def upload_media_to_github_release(video_path="final_reel.mp4", cover_path="quiz
     headers = {"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github.v3+json"}
     tag_name = f"temp-reel-{int(time.time())}"
     rel_url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases"
+
     rel_res = requests.post(rel_url, headers=headers, json={"tag_name": tag_name, "name": tag_name}).json()
     if "id" not in rel_res:
         raise Exception(f"GitHub Release creation failed: {rel_res}")
+
     release_id = rel_res["id"]
     video_url = upload_asset_to_release(release_id, video_path, "video/mp4")
     cover_url = upload_asset_to_release(release_id, cover_path, "image/png")
@@ -766,6 +681,7 @@ def get_live_telugu_location():
         "Guntur, Andhra Pradesh"
     ]
     random.shuffle(cities)
+
     for city in cities:
         try:
             search_res = requests.get(
@@ -784,12 +700,14 @@ def get_live_telugu_location():
                     return item.get("name", city), item["id"]
         except Exception as e:
             print(f"Live location search warning ({city}): {e}")
+
     return None, None
 
 
 def post_to_instagram(video_url, cover_url, caption):
     base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
     city_name, loc_id = get_live_telugu_location()
+
     attempts = []
     if loc_id:
         attempts.append((
@@ -805,6 +723,7 @@ def post_to_instagram(video_url, cover_url, caption):
                 "access_token": IG_ACCESS_TOKEN
             }
         ))
+
     attempts.append((
         "Audio Name + Cover (No Location)",
         {
@@ -817,6 +736,7 @@ def post_to_instagram(video_url, cover_url, caption):
             "access_token": IG_ACCESS_TOKEN
         }
     ))
+
     attempts.append((
         "Audio Name Only (No Location/Cover)",
         {
@@ -828,6 +748,7 @@ def post_to_instagram(video_url, cover_url, caption):
             "access_token": IG_ACCESS_TOKEN
         }
     ))
+
     attempts.append((
         "Core Minimal Fallback",
         {
@@ -841,6 +762,7 @@ def post_to_instagram(video_url, cover_url, caption):
 
     container_res = {}
     applied_mode = "Core Minimal Fallback"
+
     for mode_label, payload in attempts:
         res = requests.post(f"{base_url}/media", data=payload).json()
         if "id" in res:
@@ -852,9 +774,9 @@ def post_to_instagram(video_url, cover_url, caption):
         raise Exception(f"Container creation failed across all fallbacks: {container_res}")
 
     creation_id = container_res["id"]
+
     is_finished = False
     last_status_res = {}
-
     for _ in range(30):
         time.sleep(10)
         status_res = requests.get(
@@ -876,6 +798,7 @@ def post_to_instagram(video_url, cover_url, caption):
         f"{base_url}/media_publish",
         data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN}
     ).json()
+
     if "id" not in pub_res:
         raise Exception(f"Publish failed: {pub_res}")
 
@@ -884,18 +807,15 @@ def post_to_instagram(video_url, cover_url, caption):
 
 def main():
     try:
-        try:
-            with open(STATE_FILE, "r") as f:
-                state = json.load(f)
-        except (FileNotFoundError, json.JSONDecodeError):
-            state = {"last_row": 0}
+        with open(STATE_FILE, "r") as f:
+            state = json.load(f)
 
         df = pd.read_excel(EXCEL_FILE)
         df.columns = df.columns.str.strip()
         df = df.dropna(subset=["Question", "A", "B", "C", "D"]).reset_index(drop=True)
         total_rows = len(df)
-
         current_idx = state.get("last_row", 0)
+
         if current_idx >= total_rows:
             send_telegram("🛑 ఆటోమేషన్ ఆగిపోయింది: మీ Excel ఫైల్‌లోని అన్ని ప్రశ్నలు పూర్తయ్యాయి! దయచేసి కొత్త ప్రశ్నలు యాడ్ చేయండి.")
             return
@@ -939,22 +859,14 @@ def main():
         chosen_layout = layouts[current_idx % len(layouts)]
         chosen_style = art_styles[(current_idx + (current_idx // len(layouts))) % len(art_styles)]
 
-        # 1. Get AI Category, Theme Visuals, Catchy Telugu Caption & Hashtags
+        # 1. Get AI Category, Contextual Image Prompt, Catchy Telugu Caption & Hashtags
         meta = get_ai_metadata(question, opts, chosen_layout, chosen_style)
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
-        theme_visuals = meta.get("theme_visuals", "vibrant cultural and historical artistic elements matching the quiz topic")
 
-        # 2. Try Direct Gemini Telugu Template First; Fallback to PIL Pipeline
-        gemini_success = generate_direct_gemini_template(question, opts, theme_visuals, "quiz_card.png")
-        if gemini_success:
-            bg_provider = "Gemini Direct Telugu Template"
-            layout_used = "AI Contextual Template"
-        else:
-            fallback_bg = create_quiz_image(question, opts, meta["image_prompt"], chosen_layout, "quiz_card.png")
-            bg_provider = f"PIL Fallback ({fallback_bg})"
-            layout_used = chosen_layout
+        # 2. Generate Contextual Theme Background + Clean PIL Telugu Overlay
+        bg_provider = create_quiz_image(question, opts, meta["image_prompt"], chosen_layout)
 
-        # 3. Generate Telugu Voice & Distinct Multi-Track BG Music
+        # 3. Generate Telugu Voice & Distinct Multi-Track BG Music per Reel
         voice_text = (
             f"{question}. "
             f"ఆప్షన్ ఏ: {opts[0]}. "
@@ -968,7 +880,7 @@ def main():
         bg_music_path, music_style_name = generate_unique_bg_music(current_idx)
         create_video(bg_music_path=bg_music_path)
 
-        # 4. Upload Video & Cover Image to GitHub Release
+        # 4. Upload Video & Cover Image to GitHub Release, then Post with Stepwise Fallbacks
         video_url, cover_url, release_id, tag_name = upload_media_to_github_release()
         try:
             applied_mode = post_to_instagram(video_url, cover_url, full_caption)
@@ -988,12 +900,14 @@ def main():
             f"🖼️ ఇమేజ్ AI: {bg_provider}\n"
             f"📍 సెట్టింగ్స్: {applied_mode}\n"
             f"🎵 మ్యూజిక్ స్టైల్: {music_style_name}\n"
-            f"🎨 లేఅవుట్: {layout_used}\n"
+            f"🎨 లేఅవుట్: {chosen_layout}\n"
             f"🏷️ కేటగిరీ: {meta['category']}\n"
             f"📊 మిగిలి ఉన్న ప్రశ్నలు: {remaining}"
         )
+
         if remaining <= 5:
             msg += f"\n\n⚠️ హెచ్చరిక: Excel ఫైల్‌లో కేవలం {remaining} ప్రశ్నలు మాత్రమే మిగిలి ఉన్నాయి! త్వరగా కొత్తవి యాడ్ చేయండి."
+
         send_telegram(msg)
 
     except Exception as e:
