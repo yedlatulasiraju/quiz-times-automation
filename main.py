@@ -537,7 +537,44 @@ def draw_layout_theme_details(draw, layout_theme):
             draw.line([(x-22, y+5), (x+22, y+5)], fill=gold, width=3)
 
 
-def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="quiz_card.png"):
+def choose_contextual_layout(category, question, question_index=0):
+    """Choose layout family from the question topic, with Telugu/English keyword fallback."""
+    text = f"{category} {question}".lower()
+    topic_keywords = {
+        "history": ["history", "చరిత్ర", "రాజు", "రాజ్యం", "సామ్రాజ్యం", "యుద్ధం", "శాసనం", "స్వాతంత్ర"],
+        "science": ["science", "సైన్స్", "భౌతిక", "రసాయన", "జీవశాస్త్ర", "అణువు", "గ్రహం", "శాస్త్రవేత్త", "కణం"],
+        "space": ["space", "అంతరిక్ష", "గ్రహం", "నక్షత్ర", "సౌరమండల", "గెలాక్సీ", "ఉపగ్రహ"],
+        "geography": ["geography", "భూగోళ", "నది", "పర్వత", "సముద్ర", "ఖండం", "దేశం", "రాజధాని", "మ్యాప్"],
+        "sports": ["sports", "క్రీడ", "క్రికెట్", "ఫుట్‌బాల్", "ఒలింపిక్", "ఆటగాడు", "స్టేడియం"],
+        "culture": ["culture", "సంస్కృతి", "కళ", "నృత్య", "సంగీత", "పండుగ", "దేవాలయ", "ఆంధ్రప్రదేశ్", "తెలుగు"]
+    }
+    topic = "general"
+    category_lower = str(category or "").lower()
+    # Prefer explicit AI category, then use question-language clues to refine it.
+    for key, words in topic_keywords.items():
+        if key in category_lower:
+            topic = key
+            break
+    if topic == "general":
+        for key, words in topic_keywords.items():
+            if any(word in text for word in words):
+                topic = key
+                break
+
+    layout_families = {
+        "history": ["golden_royal_frame", "storybook_dashed", "festival_lantern_glow"],
+        "science": ["glass_minimalist", "neon_cyber_arena", "chalkboard_classroom"],
+        "space": ["floating_islands_2x2", "glass_minimalist", "neon_cyber_arena"],
+        "geography": ["top_hero_grid", "bottom_hero_top_q", "floating_islands_2x2"],
+        "sports": ["comic_pop_art", "split_character_right", "split_character_left"],
+        "culture": ["golden_royal_frame", "festival_lantern_glow", "storybook_dashed"],
+        "general": ["chalkboard_classroom", "top_hero_grid", "storybook_dashed", "glass_minimalist"]
+    }
+    family = layout_families[topic]
+    return family[question_index % len(family)], topic
+
+
+def create_quiz_image(question, opts, image_prompt, layout_theme, category="General", output_path="quiz_card.png"):
     bg_provider = download_background_image(image_prompt, "bg.jpg")
 
     img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920))
@@ -546,16 +583,46 @@ def create_quiz_image(question, opts, image_prompt, layout_theme, output_path="q
     draw = ImageDraw.Draw(img)
     draw_layout_theme_details(draw, layout_theme)
 
-    # 6 Distinct Non-Green Color Palettes (Strictly NO Green)
-    color_palettes = [
-        [(225, 29, 72), (37, 99, 235), (147, 51, 234), (234, 88, 12)],
-        [(219, 39, 119), (2, 132, 199), (124, 58, 237), (217, 119, 6)],
-        [(220, 38, 38), (29, 78, 216), (162, 28, 175), (194, 65, 12)],
-        [(190, 18, 60), (67, 56, 202), (109, 40, 217), (180, 83, 9)],
-        [(239, 68, 68), (14, 165, 233), (168, 85, 247), (245, 158, 11)],
-        [(157, 23, 77), (30, 64, 175), (134, 25, 143), (154, 52, 18)]
-    ]
-    colors = random.choice(color_palettes)
+    # Topic-aware palettes: colors, option borders and visual accents follow the subject.
+    topic_palette_map = {
+        "history": [
+            [(212, 175, 55), (139, 69, 19), (153, 27, 27), (180, 130, 35)],
+            [(245, 200, 90), (120, 53, 15), (127, 29, 29), (161, 98, 7)]
+        ],
+        "science": [
+            [(14, 165, 233), (99, 102, 241), (168, 85, 247), (6, 182, 212)],
+            [(56, 189, 248), (37, 99, 235), (124, 58, 237), (8, 145, 178)]
+        ],
+        "space": [
+            [(129, 140, 248), (192, 132, 252), (56, 189, 248), (244, 114, 182)],
+            [(99, 102, 241), (147, 51, 234), (14, 165, 233), (217, 70, 239)]
+        ],
+        "geography": [
+            [(14, 116, 144), (37, 99, 235), (217, 119, 6), (124, 58, 237)],
+            [(2, 132, 199), (30, 64, 175), (180, 83, 9), (109, 40, 217)]
+        ],
+        "sports": [
+            [(225, 29, 72), (234, 88, 12), (37, 99, 235), (250, 204, 21)],
+            [(220, 38, 38), (249, 115, 22), (29, 78, 216), (202, 138, 4)]
+        ],
+        "culture": [
+            [(190, 18, 60), (217, 119, 6), (124, 45, 18), (147, 51, 234)],
+            [(225, 29, 72), (202, 138, 4), (146, 64, 14), (126, 34, 206)]
+        ],
+        "general": [
+            [(225, 29, 72), (37, 99, 235), (147, 51, 234), (234, 88, 12)],
+            [(219, 39, 119), (2, 132, 199), (124, 58, 237), (217, 119, 6)]
+        ]
+    }
+    category_key = str(category or "general").lower()
+    if "history" in category_key: topic_key = "history"
+    elif "science" in category_key: topic_key = "science"
+    elif "space" in category_key or "astronomy" in category_key: topic_key = "space"
+    elif "geograph" in category_key: topic_key = "geography"
+    elif "sport" in category_key: topic_key = "sports"
+    elif any(k in category_key for k in ("culture", "art", "literature")): topic_key = "culture"
+    else: topic_key = "general"
+    colors = random.choice(topic_palette_map[topic_key])
     labels = ["A", "B", "C", "D"]
 
     title_font = get_font(64, telugu=False)
@@ -1018,15 +1085,16 @@ def main():
             "Soft Pastel Dreamy Vector Illustration"
         ]
 
-        chosen_layout = layouts[current_idx % len(layouts)]
         chosen_style = art_styles[(current_idx + (current_idx // len(layouts))) % len(art_styles)]
 
-        # 1. Get AI Category, Contextual Image Prompt, Catchy Telugu Caption & Hashtags
-        meta = get_ai_metadata(question, opts, chosen_layout, chosen_style)
+        # 1. AI analyzes the question topic and creates a matching background prompt.
+        meta = get_ai_metadata(question, opts, "contextual_auto", chosen_style)
+        chosen_layout, detected_topic = choose_contextual_layout(meta.get("category", "General"), question, current_idx)
+        meta["topic_theme"] = detected_topic
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
-        # 2. Generate Contextual Theme Background + Clean PIL Telugu Overlay
-        bg_provider = create_quiz_image(question, opts, meta["image_prompt"], chosen_layout)
+        # 2. Generate topic-matched background, layout family, colors and decorations.
+        bg_provider = create_quiz_image(question, opts, meta["image_prompt"], chosen_layout, detected_topic)
 
         # 3. Generate Telugu Voice & Distinct Multi-Track BG Music per Reel
         voice_text = (
@@ -1047,6 +1115,7 @@ def main():
             preview_caption = (
                 f"🧪 TEST MODE PREVIEW (ప్రశ్న #{current_idx + 1}/{total_rows})\n"
                 f"🎨 లేఅవుట్: {chosen_layout}\n"
+                f"🧩 టాపిక్: {meta.get('topic_theme', meta.get('category', 'General'))}\n"
                 f"🖼️ ఇమేజ్ AI: {bg_provider}\n"
                 f"🎵 మ్యూజిక్: {music_style_name}\n\n"
                 f"{full_caption}"
@@ -1080,6 +1149,7 @@ def main():
             f"📍 సెట్టింగ్స్: {applied_mode}\n"
             f"🎵 మ్యూజిక్ స్టైల్: {music_style_name}\n"
             f"🎨 లేఅవుట్: {chosen_layout}\n"
+            f"🧩 టాపిక్ థీమ్: {meta.get('topic_theme', meta['category'])}\n"
             f"🏷️ కేటగిరీ: {meta['category']}\n"
             f"📊 మిగిలి ఉన్న ప్రశ్నలు: {remaining}"
         )
