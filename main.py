@@ -708,14 +708,69 @@ def get_live_telugu_location():
     return None, None
 
 
+def create_and_wait_container(base_url, payload):
+    res = requests.post(f"{base_url}/media", data=payload, timeout=30).json()
+    if "id" not in res:
+        return None, res
+
+    creation_id = res["id"]
+    last_status_res = {}
+    for _ in range(30):
+        time.sleep(10)
+        status_res = requests.get(
+            f"https://graph.facebook.com/v21.0/{creation_id}",
+            params={"fields": "status_code,status", "access_token": IG_ACCESS_TOKEN},
+            timeout=20
+        ).json()
+        last_status_res = status_res
+        status = status_res.get("status_code")
+        if status == "FINISHED":
+            return creation_id, None
+        elif status == "ERROR":
+            return None, status_res
+
+    return None, {"error": f"Video processing timed out: {last_status_res}"}
+
+
+def publish_container_with_retry(base_url, creation_id):
+    last_pub_res = {}
+    for attempt_num in range(1, 5):
+        pub_res = requests.post(
+            f"{base_url}/media_publish",
+            data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN},
+            timeout=30
+        ).json()
+        last_pub_res = pub_res
+
+        if "id" in pub_res:
+            return True, pub_res
+
+        err = pub_res.get("error", {})
+        # Subcode 2207078 = Daily Trial Reels quota reached -> stop retrying Trial Reel immediately
+        if err.get("error_subcode") == 2207078:
+            print("Trial Reel daily limit reached (subcode 2207078). Switching to Regular Reel...")
+            return False, pub_res
+
+        is_transient = err.get("is_transient", False) or err.get("code") in (1, 2)
+        if is_transient and attempt_num < 4:
+            wait_sec = attempt_num * 10
+            print(f"Transient Instagram publish error (attempt {attempt_num}/4), retrying in {wait_sec}s: {pub_res}")
+            time.sleep(wait_sec)
+        else:
+            break
+
+    return False, last_pub_res
+
+
 def post_to_instagram(video_url, cover_url, caption):
     base_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}"
     city_name, loc_id = get_live_telugu_location()
 
-    attempts = []
+    # Step 1: Try publishing as a Trial Reel first
+    trial_attempts = []
     if loc_id:
-        attempts.append((
-            f"{city_name}",
+        trial_attempts.append((
+            f"Trial Reel ({city_name})",
             {
                 "media_type": "REELS",
                 "video_url": video_url,
@@ -728,8 +783,8 @@ def post_to_instagram(video_url, cover_url, caption):
             }
         ))
 
-    attempts.append((
-        "Audio Name + Cover (No Location)",
+    trial_attempts.append((
+        "Trial Reel (Audio + Cover)",
         {
             "media_type": "REELS",
             "video_url": video_url,
@@ -741,86 +796,77 @@ def post_to_instagram(video_url, cover_url, caption):
         }
     ))
 
-    attempts.append((
-        "Audio Name Only (No Location/Cover)",
+    trial_limit_hit = False
+    last_err = {}
+
+    for mode_label, payload in trial_attempts:
+        creation_id, c_err = create_and_wait_container(base_url, payload)
+        if not creation_id:
+            last_err = c_err
+            continue
+
+        ok, pub_res = publish_container_with_retry(base_url, creation_id)
+        if ok:
+            return mode_label
+
+        last_err = pub_res
+        if pub_res.get("error", {}).get("error_subcode") == 2207078:
+            trial_limit_hit = True
+            break
+
+    # Step 2: Automatic Fallback to Regular Reel (without trial_params) if Trial Reel limit (2207078) is hit
+    regular_attempts = []
+    if loc_id:
+        regular_attempts.append((
+            f"Regular Reel Fallback ({city_name})",
+            {
+                "media_type": "REELS",
+                "video_url": video_url,
+                "cover_url": cover_url,
+                "caption": caption,
+                "location_id": loc_id,
+                "audio_name": "Quiz Times Telugu Challenge",
+                "share_to_feed": "true",
+                "access_token": IG_ACCESS_TOKEN
+            }
+        ))
+
+    regular_attempts.append((
+        "Regular Reel Fallback (Audio + Cover)",
         {
             "media_type": "REELS",
             "video_url": video_url,
+            "cover_url": cover_url,
             "caption": caption,
             "audio_name": "Quiz Times Telugu Challenge",
-            "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
+            "share_to_feed": "true",
             "access_token": IG_ACCESS_TOKEN
         }
     ))
 
-    attempts.append((
-        "Core Minimal Fallback",
+    regular_attempts.append((
+        "Regular Reel Minimal Fallback",
         {
             "media_type": "REELS",
             "video_url": video_url,
             "caption": caption,
-            "trial_params": json.dumps({"graduation_strategy": "SS_PERFORMANCE"}),
+            "share_to_feed": "true",
             "access_token": IG_ACCESS_TOKEN
         }
     ))
 
-    container_res = {}
-    applied_mode = "Core Minimal Fallback"
+    for mode_label, payload in regular_attempts:
+        creation_id, c_err = create_and_wait_container(base_url, payload)
+        if not creation_id:
+            last_err = c_err
+            continue
 
-    for mode_label, payload in attempts:
-        res = requests.post(f"{base_url}/media", data=payload).json()
-        if "id" in res:
-            container_res = res
-            applied_mode = mode_label
-            break
+        ok, pub_res = publish_container_with_retry(base_url, creation_id)
+        if ok:
+            return mode_label
+        last_err = pub_res
 
-    if "id" not in container_res:
-        raise Exception(f"Container creation failed across all fallbacks: {container_res}")
-
-    creation_id = container_res["id"]
-
-    is_finished = False
-    last_status_res = {}
-    for _ in range(30):
-        time.sleep(10)
-        status_res = requests.get(
-            f"https://graph.facebook.com/v21.0/{creation_id}",
-            params={"fields": "status_code,status", "access_token": IG_ACCESS_TOKEN}
-        ).json()
-        last_status_res = status_res
-        status = status_res.get("status_code")
-        if status == "FINISHED":
-            is_finished = True
-            break
-        elif status == "ERROR":
-            raise Exception(f"Instagram video processing error: {status_res}")
-
-    if not is_finished:
-        raise Exception(f"Instagram video processing timed out after 300s: {last_status_res}")
-
-    # Retry media_publish up to 4 times on transient Meta API errors (code 2 / is_transient)
-    last_pub_res = {}
-    for attempt_num in range(1, 5):
-        pub_res = requests.post(
-            f"{base_url}/media_publish",
-            data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN},
-            timeout=30
-        ).json()
-        last_pub_res = pub_res
-
-        if "id" in pub_res:
-            return applied_mode
-
-        err = pub_res.get("error", {})
-        is_transient = err.get("is_transient", False) or err.get("code") in (1, 2)
-        if is_transient and attempt_num < 4:
-            wait_sec = attempt_num * 10
-            print(f"Transient Instagram publish error (attempt {attempt_num}/4), retrying in {wait_sec}s: {pub_res}")
-            time.sleep(wait_sec)
-        else:
-            break
-
-    raise Exception(f"Publish failed: {last_pub_res}")
+    raise Exception(f"Publish failed across Trial & Regular Reel modes: {last_err}")
 
 
 def main():
@@ -882,11 +928,11 @@ def main():
 
         remaining = total_rows - new_idx
         msg = (
-            "✅ Quiz Times Trial Reel అప్‌లోడ్ అయింది!\n"
+            "✅ Quiz Times Reel అప్‌లోడ్ అయింది!\n"
             f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
             f"🤖 క్యాప్షన్ & డిజైన్ AI: {meta.get('ai_provider', 'AI')}\n"
             f"🖼️ ఇమేజ్ AI: {bg_provider}\n"
-            f"📍 సెట్టింగ్స్: {applied_mode}\n"
+            f"📍 పబ్లిష్ మోడ్: {applied_mode}\n"
             f"🎵 మ్యూజిక్ స్టైల్: {music_style_name}\n"
             f"🎨 AI ఎంచుకున్న డిజైన్: {meta.get('design_style', 'royal_heritage')}\n"
             f"🏷️ కేటగిరీ: {meta['category']}\n"
