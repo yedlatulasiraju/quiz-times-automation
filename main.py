@@ -262,31 +262,25 @@ def parse_clean_json(raw_text):
 
 def get_ai_metadata(question, opts):
     """
-    AI స్వయంగా ప్రశ్నలోని అంశాన్ని (Topic) విశ్లేషించి, దానికి సరిపోయే డిజైన్ స్టైల్, 
-    రంగులు, లేఅవుట్ మరియు బ్యాక్‌గ్రౌండ్ ప్రాంప్ట్‌ను నిర్ణయిస్తుంది.
+    AI స్వయంగా ప్రశ్నలోని అంశాన్ని (Topic) విశ్లేషించి, దానికి సరిపోయే పూర్తి గ్రాఫిక్ టెంప్లేట్ ఫ్రేమ్
+    (ఖాళీ ప్రశ్న కార్డ్ + 4 ఖాళీ ఆప్షన్ బాక్సులు + చుట్టూ థీమ్ ఆర్ట్) కోసం ప్రాంప్ట్ రూపొందిస్తుంది.
     """
     prompt = f"""
     You are an expert Telugu Instagram Graphic Designer & Content Creator for "Quiz Times".
-    Analyze this Telugu MCQ question and decide the BEST visual template design, layout, and color scheme that matches the exact topic of the question:
+    Analyze this Telugu MCQ question:
     Question: {question}
     Options: A) {opts[0]}, B) {opts[1]}, C) {opts[2]}, D) {opts[3]}
 
-    Choose the most suitable "design_style" from this list based on the question's topic:
-    - "royal_heritage" (Best for History, Culture, Temples, States, Traditions, Kings)
-    - "neon_cyber_space" (Best for Science, Space, Technology, Physics, Future)
-    - "top_hero_showcase" (Best when a prominent visual object/landmark/animal/person should be showcased at the top 35% of the screen, with a 2x2 option grid below)
-    - "bottom_hero_showcase" (Best when the question is at the top and a rich scenic illustration like Geography, Rivers, Mountains, Nature is at the bottom 35%)
-    - "comic_pop_arena" (Best for Sports, Movies, Entertainment, Pop Culture, Records)
-    - "storybook_classroom" (Best for Literature, Language, Kids, General Knowledge, Fun Facts)
+    We are generating a full vertical 9:16 (1080x1920) blank graphic quiz template via AI image generation, and then our Python script will overlay the Telugu text transparently onto the blank card spaces without drawing any extra boxes.
+    Design a bespoke, visually rich template theme tailored specifically to this question's topic (e.g., if about Andhra Pradesh history/culture: ornate golden heritage borders, Amaravati Stupa, temple gopuram, Kalamkari floral art, Kuchipudi silhouette; if about Space/Science: sleek glowing holographic sci-fi frame, planets, nebulae; if about Sports: dynamic stadium spotlight frame with athletic motifs; if about Geography/Nature: scenic mountains/rivers framing a frosted glass card; if about Literature/GK: ornate scroll or vibrant storybook frame).
 
-    Return ONLY a valid JSON object with these exact 7 keys:
+    Return ONLY a valid JSON object with these exact 6 keys:
     1. "category": Subject category in English (e.g., History, Culture, Science, Geography, Sports, GK).
-    2. "design_style": One exact string from the 6 styles above that fits the question topic best.
-    3. "theme_accent_hex": A vibrant hex color code matching the topic mood (e.g., "#F5D061" royal gold for heritage, "#38BDF8" cyan for space/water, "#F43F5E" crimson for sports/energy, "#A855F7" purple for mystery, "#F97316" saffron for culture).
-    4. "card_bg_hex": A deep contrasting dark hex color code for the text card so white Telugu text pops clearly (e.g., "#121C24", "#0F172A", "#1E1B4B", "#27131A", "#06241E").
-    5. "image_prompt": "Detailed vertical illustration matching the exact subject of the question ({question}). Place iconic topic visuals according to the chosen design_style layout (e.g., for royal_heritage: intricate cultural monuments, temples, and motifs along the outer corners and borders; for top_hero_showcase: central hero subject in the top 35%; for bottom_hero_showcase: rich scenic landscape in the bottom 35%; for neon_cyber_space: glowing futuristic sci-fi elements around edges). Rich atmospheric lighting, high detail, strictly NO text, NO letters, NO numbers, NO words."
-    6. "caption": Write a highly engaging, catchy Instagram Reels caption in natural conversational Telugu (2-3 short lines). Start with an attention-grabbing hook/challenge, ask viewers to comment A, B, C, or D below and tag a smart friend. Use expressive emojis. Do NOT reveal the correct answer!
-    7. "hashtags": A string of 6 viral Telugu and English quiz hashtags tailored to the category (3 Telugu hashtags + 3 English hashtags).
+    2. "theme_name": A creative 2-3 word English name for the chosen visual design (e.g., "Andhra Heritage Gold", "Cosmic Hologram", "Royal Temple Scroll", "Stadium Neon Arena").
+    3. "accent_hex": A bright, high-contrast hex color code for the footer call-to-action text that matches the theme (e.g., "#F5D061", "#38BDF8", "#FACC15", "#FB923C").
+    4. "template_image_prompt": "Vertical 9:16 social media quiz graphic template design inspired by [specific topic elements]. Rich dark atmospheric background with detailed topic illustrations along the borders and corners. In the top center (around 10% height) is an ornate banner badge with 'QUIZ TIME' written in bold English. In the center (from 18% to 78% height) is a large, sleek, semi-transparent dark frosted glass card with decorative topic-matched borders: the upper part of the card is a clean empty dark area for the question text, and the lower part of the card contains 4 vertically stacked, uniform, empty dark rounded option bars with small decorative letter badges 'A.', 'B.', 'C.', 'D.' on the left of each bar. Keep the inside of the question area and the 4 option bars completely blank and dark so white text can be overlaid cleanly. Strictly NO other text, NO Telugu characters, NO random words."
+    5. "caption": Write a highly engaging, catchy Instagram Reels caption in natural conversational Telugu (2-3 short lines). Start with an attention-grabbing hook/challenge, ask viewers to comment A, B, C, or D below and tag a smart friend. Use expressive emojis. Do NOT reveal the correct answer!
+    6. "hashtags": A string of 6 viral Telugu and English quiz hashtags tailored to the category (3 Telugu hashtags + 3 English hashtags).
     """
 
     # Tier 1: Google Gemini API (gemini-3.5-flash-lite with fallback to gemini-2.5-flash)
@@ -308,7 +302,7 @@ def get_ai_metadata(question, opts):
                     g_text = g_res.json()["candidates"][0]["content"]["parts"][0]["text"]
                     data = parse_clean_json(g_text)
                     data["ai_provider"] = f"Google Gemini ({g_model})"
-                    print(f"Metadata & Design decided via Tier 1: Google Gemini ({g_model})")
+                    print(f"Metadata & Creative Template Prompt decided via Tier 1: Google Gemini ({g_model})")
                     return data
                 else:
                     print(f"Gemini ({g_model}) HTTP {g_res.status_code}: {g_res.text[:200]}")
@@ -331,7 +325,7 @@ def get_ai_metadata(question, opts):
             if res.status_code == 200:
                 data = parse_clean_json(res.json()["choices"][0]["message"]["content"])
                 data["ai_provider"] = "Groq AI"
-                print("Metadata & Design decided via Tier 2: Groq AI")
+                print("Metadata & Creative Template Prompt decided via Tier 2: Groq AI")
                 return data
             else:
                 print(f"Groq HTTP {res.status_code}: {res.text[:200]}")
@@ -353,7 +347,7 @@ def get_ai_metadata(question, opts):
 
     data = parse_clean_json(res.json()["choices"][0]["message"]["content"])
     data["ai_provider"] = "OpenRouter AI"
-    print("Metadata & Design decided via Tier 3: OpenRouter AI")
+    print("Metadata & Creative Template Prompt decided via Tier 3: OpenRouter AI")
     return data
 
 
@@ -367,15 +361,15 @@ def hex_to_rgba(hex_str, alpha=255, fallback=(245, 208, 97, 255)):
     return fallback
 
 
-def generate_gradient_fallback(output_path="bg.jpg"):
+def generate_gradient_template_fallback(output_path="bg.jpg"):
+    """
+    Pollinations, Cloudflare, HuggingFace అన్నీ విఫలమైనప్పుడు మాత్రమే ఈ స్థానిక హెరిటేజ్ టెంప్లేట్ తయారవుతుంది.
+    """
     palettes = [
-        ((30, 58, 138), (124, 58, 237)),
-        ((15, 118, 110), (3, 105, 161)),
-        ((153, 27, 27), (180, 83, 9)),
-        ((67, 56, 202), (190, 24, 93)),
-        ((88, 28, 135), (30, 27, 75)),
-        ((180, 83, 9), (126, 34, 206)),
-        ((17, 94, 89), (49, 46, 129))
+        ((24, 38, 52), (58, 24, 38)),
+        ((18, 46, 56), (22, 28, 58)),
+        ((48, 22, 34), (24, 36, 48)),
+        ((28, 25, 58), (52, 24, 46))
     ]
     c1, c2 = random.choice(palettes)
     img = Image.new("RGB", (1080, 1920))
@@ -389,27 +383,48 @@ def generate_gradient_fallback(output_path="bg.jpg"):
 
     overlay = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
     odraw = ImageDraw.Draw(overlay)
-    for _ in range(18):
-        rx, ry, radius = random.randint(-100, 1080), random.randint(-100, 1920), random.randint(70, 280)
-        odraw.ellipse([(rx - radius, ry - radius), (rx + radius, ry + radius)], fill=(255, 255, 255, 26))
+    gold = (212, 175, 55, 255)
+    gold_bright = (245, 208, 97, 255)
+
+    # Top QUIZ TIME badge
+    odraw.rounded_rectangle([(240, 145), (840, 265)], radius=55, fill=(20, 28, 38, 230), outline=gold, width=5)
+    odraw.text((540, 205), "✦ QUIZ TIME ✦", fill=gold_bright, font=get_font(56, False), anchor="mm")
+
+    # Main frosted card
+    odraw.rounded_rectangle([(120, 325), (960, 1435)], radius=40, fill=(16, 24, 34, 215), outline=gold, width=5)
+    odraw.rounded_rectangle([(134, 339), (946, 1421)], radius=30, outline=(212, 175, 55, 130), width=2)
+
+    # 4 empty option slots matching the exact transparent text coordinates
+    labels = ["A.", "B.", "C.", "D."]
+    for i in range(4):
+        y1 = 770 + (i * 155)
+        y2 = y1 + 122
+        odraw.rounded_rectangle([(175, y1), (905, y2)], radius=24, fill=(30, 42, 54, 225), outline=gold, width=3)
+        odraw.rounded_rectangle([(195, y1 + 20), (285, y2 - 20)], radius=18, fill=gold_bright)
+        odraw.text((240, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=get_font(40, False), anchor="mm")
+
     Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB").save(output_path)
 
 
-def download_background_image(image_prompt, output_path="bg.jpg"):
-    clean_prompt = image_prompt[:380]
+def download_ai_template_image(template_prompt, output_path="bg.jpg"):
+    """
+    100% ఉచిత AI ఇమేజ్ ప్రొవైడర్ల (Pollinations -> Cloudflare Flux -> HuggingFace Flux) ద్వారా
+    ప్రశ్న అంశానికి తగిన పూర్తి ఖాళీ టెంప్లేట్ డిజైన్‌ను జనరేట్ చేస్తుంది.
+    """
+    clean_prompt = template_prompt[:450]
     encoded_prompt = requests.utils.quote(clean_prompt)
     poll_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1080&height=1920&nologo=true"
     for _ in range(2):
         try:
-            bg_res = requests.get(poll_url, timeout=25)
+            bg_res = requests.get(poll_url, timeout=30)
             if bg_res.status_code == 200 and len(bg_res.content) > 5000:
                 with open(output_path, "wb") as f:
                     f.write(bg_res.content)
                 Image.open(output_path).verify()
-                print("Background image generated via Tier 1: Pollinations.ai")
-                return "Pollinations.ai"
-        except Exception:
-            pass
+                print("AI Creative Template generated via Tier 1: Pollinations.ai")
+                return "Pollinations.ai (Full AI Template)"
+        except Exception as e:
+            print(f"Pollinations warning: {e}")
         time.sleep(2)
 
     if CF_ACCOUNT_ID and CF_API_TOKEN:
@@ -418,7 +433,7 @@ def download_background_image(image_prompt, output_path="bg.jpg"):
             cf_res = requests.post(
                 cf_url,
                 headers={"Authorization": f"Bearer {CF_API_TOKEN}", "Content-Type": "application/json"},
-                json={"prompt": image_prompt, "num_steps": 4},
+                json={"prompt": template_prompt, "num_steps": 4},
                 timeout=45
             )
             if cf_res.status_code == 200:
@@ -427,10 +442,10 @@ def download_background_image(image_prompt, output_path="bg.jpg"):
                     with open(output_path, "wb") as f:
                         f.write(base64.b64decode(img_b64))
                     Image.open(output_path).verify()
-                    print("Background image generated via Tier 2: Cloudflare Flux")
-                    return "Cloudflare Flux"
-        except Exception:
-            pass
+                    print("AI Creative Template generated via Tier 2: Cloudflare Flux")
+                    return "Cloudflare Flux (Full AI Template)"
+        except Exception as e:
+            print(f"Cloudflare Flux warning: {e}")
 
     if HF_TOKEN:
         try:
@@ -438,192 +453,101 @@ def download_background_image(image_prompt, output_path="bg.jpg"):
             hf_res = requests.post(
                 hf_url,
                 headers={"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"},
-                json={"inputs": image_prompt},
+                json={"inputs": template_prompt},
                 timeout=45
             )
             if hf_res.status_code == 200 and len(hf_res.content) > 5000:
                 with open(output_path, "wb") as f:
                     f.write(hf_res.content)
                 Image.open(output_path).verify()
-                print("Background image generated via Tier 3: HuggingFace Flux")
-                return "HuggingFace Flux"
-        except Exception:
-            pass
+                print("AI Creative Template generated via Tier 3: HuggingFace Flux")
+                return "HuggingFace Flux (Full AI Template)"
+        except Exception as e:
+            print(f"HuggingFace Flux warning: {e}")
 
-    generate_gradient_fallback(output_path)
-    print("Background image generated via Fallback: Gradient Background")
-    return "Gradient Fallback"
-
-
-def draw_double_border_card(draw, box, radius, fill, border_col):
-    draw.rounded_rectangle(box, radius=radius, fill=fill, outline=border_col, width=6)
-    x1, y1, x2, y2 = box[0][0] + 14, box[0][1] + 14, box[1][0] - 14, box[1][1] - 14
-    inner_col = (border_col[0], border_col[1], border_col[2], 150)
-    draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=max(10, radius - 10), outline=inner_col, width=2)
+    generate_gradient_template_fallback(output_path)
+    print("AI Template generated via Fallback: Local Heritage Template")
+    return "Local Template Fallback"
 
 
-def draw_dashed_rounded_rect(draw, box, radius, fill, outline, width=6, dash_len=22, gap_len=14):
-    draw.rounded_rectangle(box, radius=radius, fill=fill)
-    x1, y1, x2, y2 = box[0][0], box[0][1], box[1][0], box[1][1]
-    for x in range(x1 + radius, x2 - radius, dash_len + gap_len):
-        draw.line([(x, y1), (min(x + dash_len, x2 - radius), y1)], fill=outline, width=width)
-        draw.line([(x, y2), (min(x + dash_len, x2 - radius), y2)], fill=outline, width=width)
-    for y in range(y1 + radius, y2 - radius, dash_len + gap_len):
-        draw.line([(x1, y), (x1, min(y + dash_len, y2 - radius))], fill=outline, width=width)
-        draw.line([(x2, y), (x2, min(y + dash_len, y2 - radius))], fill=outline, width=width)
+def draw_text_with_shadow(draw, pos, text, font, fill=(255, 255, 255, 255), shadow=(0, 0, 0, 220), anchor="mm", align="center", spacing=16, is_multiline=False):
+    x, y = pos
+    # Soft drop shadow + subtle outline so Telugu text is crystal-clear over any AI artwork
+    offsets = [(-2, 2), (2, 2), (0, 3), (-1, -1), (1, -1)]
+    for ox, oy in offsets:
+        if is_multiline:
+            draw.multiline_text((x + ox, y + oy), text, fill=shadow, font=font, anchor=anchor, align=align, spacing=spacing)
+        else:
+            draw.text((x + ox, y + oy), text, fill=shadow, font=font, anchor=anchor)
+
+    if is_multiline:
+        draw.multiline_text((x, y), text, fill=fill, font=font, anchor=anchor, align=align, spacing=spacing)
+    else:
+        draw.text((x, y), text, fill=fill, font=font, anchor=anchor)
 
 
 def create_quiz_image(question, opts, meta, output_path="quiz_card.png"):
     """
-    AI నిర్ణయించిన design_style మరియు రంగుల ఆధారంగా ప్రతి ప్రశ్నకు వేర్వేరు టెంప్లేట్ నిర్మిస్తుంది.
+    AI గీసిన పూర్తి గ్రాఫిక్ టెంప్లేట్‌ను కప్పివేయకుండా (ఎటువంటి కొత్త బాక్సులు గీయకుండా),
+    కేవలం పారదర్శకంగా (Transparent Text Only) తెలుగు ప్రశ్న మరియు ఆప్షన్లను ఖాళీ స్థలాలలో అచ్చువేస్తుంది.
     """
-    bg_provider = download_background_image(meta["image_prompt"], "bg.jpg")
+    template_prompt = meta.get(
+        "template_image_prompt",
+        "Vertical 9:16 ornate dark royal quiz template with golden borders, top QUIZ TIME header, large dark frosted center card with empty question space and 4 empty dark rounded option bars labeled A., B., C., D. Strictly no other text."
+    )
+    bg_provider = download_ai_template_image(template_prompt, "bg.jpg")
 
-    img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920))
-    overlay = Image.new("RGBA", img.size, (10, 15, 25, 75))
-    img = Image.alpha_composite(img, overlay)
+    img = Image.open("bg.jpg").convert("RGBA").resize((1080, 1920), Image.Resampling.LANCZOS)
     draw = ImageDraw.Draw(img)
 
-    design_style = meta.get("design_style", "royal_heritage")
-    accent = hex_to_rgba(meta.get("theme_accent_hex", "#F5D061"), 255, (245, 208, 97, 255))
-    card_bg = hex_to_rgba(meta.get("card_bg_hex", "#16222C"), 215, (22, 34, 44, 215))
-    opt_bg = (min(255, card_bg[0] + 18), min(255, card_bg[1] + 18), min(255, card_bg[2] + 18), 228)
-
-    title_font = get_font(60, telugu=False)
-    label_font = get_font(40, telugu=False)
+    accent = hex_to_rgba(meta.get("accent_hex", "#F5D061"), 255, (245, 208, 97, 255))
+    q_font = get_font(54, telugu=True)
+    opt_font = get_font(44, telugu=True)
     footer_font = get_font(38, telugu=True)
-    labels = ["A.", "B.", "C.", "D."]
-    footer_y = 1525
 
-    # 1. ROYAL HERITAGE STYLE (Ornate Frosted Glass + Double Golden Borders)
-    if design_style == "royal_heritage":
-        q_font = get_font(54, telugu=True)
-        opt_font = get_font(44, telugu=True)
-        draw_double_border_card(draw, [(220, 145), (860, 275)], radius=55, fill=card_bg, border_col=accent)
-        draw.text((540, 210), "✦ QUIZ TIME ✦", fill=accent, font=title_font, anchor="mm")
+    # 1. Transparent Telugu Question Text Overlay (Centered in the upper card zone)
+    wrapped_q = textwrap.fill(question, width=21)
+    draw_text_with_shadow(
+        draw,
+        (540, 560),
+        wrapped_q,
+        font=q_font,
+        fill=(255, 255, 255, 255),
+        shadow=(0, 0, 0, 235),
+        anchor="mm",
+        align="center",
+        spacing=18,
+        is_multiline=True
+    )
 
-        draw_double_border_card(draw, [(115, 325), (965, 1435)], radius=40, fill=card_bg, border_col=accent)
-        draw.line([(360, 405), (720, 405)], fill=accent, width=3)
-        draw.ellipse([(532, 397), (548, 413)], fill=accent)
+    # 2. Transparent Telugu Options Text Overlay (Aligned inside the 4 AI-drawn option bars)
+    for i in range(4):
+        y1 = 770 + (i * 155)
+        y2 = y1 + 122
+        center_y = (y1 + y2) // 2 + 4
+        opt_text = textwrap.shorten(str(opts[i]), width=23, placeholder="...")
+        draw_text_with_shadow(
+            draw,
+            (315, center_y),
+            opt_text,
+            font=opt_font,
+            fill=(255, 255, 255, 255),
+            shadow=(0, 0, 0, 235),
+            anchor="lm",
+            is_multiline=False
+        )
 
-        wrapped_q = textwrap.fill(question, width=21)
-        draw.multiline_text((540, 560), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=18)
-
-        for i in range(4):
-            y1 = 770 + (i * 155)
-            y2 = y1 + 122
-            draw.rounded_rectangle([(175, y1), (905, y2)], radius=24, fill=opt_bg, outline=accent, width=3)
-            draw.rounded_rectangle([(195, y1 + 20), (285, y2 - 20)], radius=18, fill=accent)
-            draw.text((240, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
-            draw.text((315, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=24, placeholder="..."), fill=(255, 255, 255, 255), font=opt_font, anchor="lm")
-        footer_y = 1515
-
-    # 2. TOP HERO SHOWCASE (Top 35% open for topic artwork + 2x2 Option Grid below)
-    elif design_style == "top_hero_showcase":
-        q_font = get_font(46, telugu=True)
-        opt_font = get_font(35, telugu=True)
-        draw.rounded_rectangle([(240, 145), (840, 245)], radius=32, fill=accent, outline=(255, 255, 255, 255), width=4)
-        draw.text((540, 195), "QUIZ TIME", fill=(15, 20, 30, 255), font=get_font(54, False), anchor="mm")
-
-        wrapped_q = textwrap.fill(question, width=25)
-        draw.rounded_rectangle([(95, 665), (985, 945)], radius=36, fill=card_bg, outline=accent, width=6)
-        draw.multiline_text((540, 805), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=14)
-
-        grid_coords = [(95, 985, 520, 1160), (560, 985, 985, 1160), (95, 1190, 520, 1365), (560, 1190, 985, 1365)]
-        for i in range(4):
-            x1, y1, x2, y2 = grid_coords[i]
-            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=30, fill=opt_bg, outline=accent, width=5)
-            draw.ellipse([(x1 + 16, y1 + 42), (x1 + 98, y1 + 124)], fill=accent)
-            draw.text((x1 + 57, y1 + 83), labels[i], fill=(15, 20, 30, 255), font=get_font(38, False), anchor="mm")
-            draw.multiline_text((x1 + 115, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(255, 255, 255, 255), font=opt_font, anchor="lm", spacing=6)
-        footer_y = 1460
-
-    # 3. BOTTOM HERO SHOWCASE (Question & 2x2 Grid at top + Call-to-action right below options + Bottom open for scenery)
-    elif design_style == "bottom_hero_showcase":
-        q_font = get_font(46, telugu=True)
-        opt_font = get_font(34, telugu=True)
-        draw.rounded_rectangle([(240, 140), (840, 235)], radius=30, fill=accent, outline=(255, 255, 255, 255), width=4)
-        draw.text((540, 187), "QUIZ TIME", fill=(15, 20, 30, 255), font=get_font(52, False), anchor="mm")
-
-        wrapped_q = textwrap.fill(question, width=25)
-        draw.rounded_rectangle([(95, 270), (985, 550)], radius=36, fill=card_bg, outline=accent, width=6)
-        draw.multiline_text((540, 410), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=14)
-
-        grid_coords = [(95, 585, 520, 755), (560, 585, 985, 755), (95, 785, 520, 955), (560, 785, 985, 955)]
-        for i in range(4):
-            x1, y1, x2, y2 = grid_coords[i]
-            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=30, fill=opt_bg, outline=accent, width=5)
-            draw.ellipse([(x1 + 16, y1 + 42), (x1 + 96, y1 + 122)], fill=accent)
-            draw.text((x1 + 56, y1 + 82), labels[i], fill=(15, 20, 30, 255), font=get_font(38, False), anchor="mm")
-            draw.multiline_text((x1 + 112, (y1 + y2) // 2 + 2), textwrap.fill(str(opts[i]), width=14), fill=(255, 255, 255, 255), font=opt_font, anchor="lm", spacing=6)
-        footer_y = 1045
-
-    # 4. NEON CYBER SPACE STYLE (Glowing Pill Options + Futuristic Frame)
-    elif design_style == "neon_cyber_space":
-        q_font = get_font(50, telugu=True)
-        opt_font = get_font(44, telugu=True)
-        draw.rounded_rectangle([(210, 165), (870, 285)], radius=60, fill=card_bg, outline=accent, width=6)
-        draw.text((540, 225), "QUIZ TIME", fill=accent, font=title_font, anchor="mm")
-
-        wrapped_q = textwrap.fill(question, width=23)
-        draw.rounded_rectangle([(110, 340), (970, 700)], radius=45, fill=card_bg, outline=accent, width=6)
-        draw.multiline_text((540, 520), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
-
-        for i in range(4):
-            y1 = 755 + (i * 155)
-            y2 = y1 + 125
-            draw.rounded_rectangle([(130, y1), (950, y2)], radius=65, fill=opt_bg, outline=accent, width=5)
-            draw.ellipse([(148, y1 + 14), (244, y2 - 14)], fill=accent)
-            draw.text((196, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
-            draw.text((275, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=24, placeholder="..."), fill=(255, 255, 255, 255), font=opt_font, anchor="lm")
-        footer_y = 1465
-
-    # 5. COMIC POP ARENA STYLE (Bold Hard-Shadow Geometric Blocks)
-    elif design_style == "comic_pop_arena":
-        q_font = get_font(50, telugu=True)
-        opt_font = get_font(44, telugu=True)
-        draw.rectangle([(215, 165), (865, 285)], fill=accent, outline=(255, 255, 255, 255), width=6)
-        draw.text((540, 225), "QUIZ TIME!", fill=(15, 20, 30, 255), font=title_font, anchor="mm")
-
-        wrapped_q = textwrap.fill(question, width=23)
-        draw.rectangle([(122, 352), (982, 712)], fill=(0, 0, 0, 220))
-        draw.rectangle([(110, 340), (970, 700)], fill=card_bg, outline=accent, width=7)
-        draw.multiline_text((540, 520), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
-
-        for i in range(4):
-            y1 = 755 + (i * 155)
-            y2 = y1 + 122
-            draw.rectangle([(140, y1 + 10), (960, y2 + 10)], fill=(0, 0, 0, 220))
-            draw.rectangle([(130, y1), (950, y2)], fill=opt_bg, outline=accent, width=5)
-            draw.rectangle([(130, y1), (235, y2)], fill=accent)
-            draw.text((182, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
-            draw.text((265, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=24, placeholder="..."), fill=(255, 255, 255, 255), font=opt_font, anchor="lm")
-        footer_y = 1465
-
-    # 6. STORYBOOK CLASSROOM STYLE (Dashed Playful Borders)
-    else:
-        q_font = get_font(50, telugu=True)
-        opt_font = get_font(44, telugu=True)
-        draw.rounded_rectangle([(210, 165), (870, 285)], radius=35, fill=accent, outline=(255, 255, 255, 255), width=5)
-        draw.text((540, 225), "QUIZ TIME!", fill=(15, 20, 30, 255), font=title_font, anchor="mm")
-
-        wrapped_q = textwrap.fill(question, width=23)
-        draw_dashed_rounded_rect(draw, [(110, 340), (970, 700)], radius=40, fill=card_bg, outline=accent, width=7)
-        draw.multiline_text((540, 520), wrapped_q, fill=(255, 255, 255, 255), font=q_font, anchor="mm", align="center", spacing=16)
-
-        for i in range(4):
-            y1 = 755 + (i * 155)
-            y2 = y1 + 125
-            draw.rounded_rectangle([(130, y1), (950, y2)], radius=30, fill=opt_bg, outline=accent, width=5)
-            draw.rounded_rectangle([(148, y1 + 16), (242, y2 - 16)], radius=18, fill=accent)
-            draw.text((195, (y1 + y2) // 2), labels[i], fill=(15, 20, 30, 255), font=label_font, anchor="mm")
-            draw.text((270, (y1 + y2) // 2 + 4), textwrap.shorten(str(opts[i]), width=24, placeholder="..."), fill=(255, 255, 255, 255), font=opt_font, anchor="lm")
-        footer_y = 1465
-
-    # Prominent High-Contrast Pill Badge for Call-To-Action right below the options
-    pill_box = [(165, footer_y - 44), (915, footer_y + 44)]
-    draw.rounded_rectangle(pill_box, radius=44, fill=card_bg, outline=accent, width=4)
-    draw.text((540, footer_y + 2), "సరైన సమాధానాన్ని కామెంట్ చేయండి!", fill=accent, font=footer_font, anchor="mm")
+    # 3. Transparent Telugu Call-to-Action Footer (Right below the card, above Instagram UI)
+    draw_text_with_shadow(
+        draw,
+        (540, 1510),
+        "సరైన సమాధానాన్ని కామెంట్ చేయండి!",
+        font=footer_font,
+        fill=accent,
+        shadow=(0, 0, 0, 240),
+        anchor="mm",
+        is_multiline=False
+    )
 
     img.convert("RGB").save(output_path)
     return bg_provider
@@ -909,11 +833,11 @@ def main():
             str(row["D"]).strip()
         ]
 
-        # 1. AI analyzes question topic & chooses best design_style, colors, image_prompt, caption & hashtags
+        # 1. AI analyzes question topic & generates bespoke full graphic template prompt + caption
         meta = get_ai_metadata(question, opts)
         full_caption = meta["caption"] + "\n\n.\n.\n" + meta["hashtags"]
 
-        # 2. Generate Topic-Adapted Dynamic Template + AI Background + PIL Telugu Typography
+        # 2. Generate Full AI Creative Template + Transparent Telugu Text Overlay (No PIL Boxes)
         bg_provider = create_quiz_image(question, opts, meta, "quiz_card.png")
 
         # 3. Generate Telugu Voice & Distinct Multi-Track BG Music per Reel
@@ -934,7 +858,7 @@ def main():
         if TEST_MODE:
             preview_caption = (
                 f"🧪 TEST MODE PREVIEW (ప్రశ్న #{current_idx + 1}/{total_rows})\n"
-                f"🎨 డిజైన్: {meta.get('design_style', 'royal_heritage')}\n"
+                f"🎨 AI థీమ్: {meta.get('theme_name', 'Topic Custom Design')}\n"
                 f"🖼️ ఇమేజ్ AI: {bg_provider}\n"
                 f"🎵 మ్యూజిక్: {music_style_name}\n\n"
                 f"{full_caption}"
@@ -963,11 +887,11 @@ def main():
         msg = (
             "✅ Quiz Times Reel అప్‌లోడ్ అయింది!\n"
             f"📌 ప్రశ్న నంబర్: {new_idx}/{total_rows}\n"
-            f"🤖 క్యాప్షన్ & డిజైన్ AI: {meta.get('ai_provider', 'AI')}\n"
+            f"🤖 క్యాప్షన్ & థీమ్ AI: {meta.get('ai_provider', 'AI')}\n"
             f"🖼️ ఇమేజ్ AI: {bg_provider}\n"
             f"📍 పబ్లిష్ మోడ్: {applied_mode}\n"
             f"🎵 మ్యూజిక్ స్టైల్: {music_style_name}\n"
-            f"🎨 AI ఎంచుకున్న డిజైన్: {meta.get('design_style', 'royal_heritage')}\n"
+            f"🎨 AI థీమ్ డిజైన్: {meta.get('theme_name', 'Topic Custom Design')}\n"
             f"🏷️ కేటగిరీ: {meta['category']}\n"
             f"📊 మిగిలి ఉన్న ప్రశ్నలు: {remaining}"
         )
