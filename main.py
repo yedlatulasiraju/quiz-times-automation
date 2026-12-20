@@ -25,6 +25,7 @@ TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY")
+TEST_MODE = os.getenv("TEST_MODE", "false").strip().lower() in ("true", "1", "yes")
 
 EXCEL_FILE = "questions.xlsx"
 STATE_FILE = "state.json"
@@ -38,6 +39,24 @@ def send_telegram(message):
         requests.post(url, json={"chat_id": TELEGRAM_CHAT_ID, "text": message}, timeout=15)
     except Exception as e:
         print(f"Telegram Error: {e}")
+
+
+def send_telegram_video(video_path, caption=""):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        return
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendVideo"
+    try:
+        with open(video_path, "rb") as vf:
+            res = requests.post(
+                url,
+                data={"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024]},
+                files={"video": vf},
+                timeout=60
+            )
+            if res.status_code != 200:
+                print(f"Telegram sendVideo HTTP {res.status_code}: {res.text[:200]}")
+    except Exception as e:
+        print(f"Telegram sendVideo Error: {e}")
 
 
 def get_font(size, telugu=False):
@@ -746,7 +765,6 @@ def publish_container_with_retry(base_url, creation_id):
             return True, pub_res
 
         err = pub_res.get("error", {})
-        # Subcode 2207078 = Daily Trial Reels quota reached -> stop retrying Trial Reel immediately
         if err.get("error_subcode") == 2207078:
             print("Trial Reel daily limit reached (subcode 2207078). Switching to Regular Reel...")
             return False, pub_res
@@ -796,7 +814,6 @@ def post_to_instagram(video_url, cover_url, caption):
         }
     ))
 
-    trial_limit_hit = False
     last_err = {}
 
     for mode_label, payload in trial_attempts:
@@ -811,10 +828,9 @@ def post_to_instagram(video_url, cover_url, caption):
 
         last_err = pub_res
         if pub_res.get("error", {}).get("error_subcode") == 2207078:
-            trial_limit_hit = True
             break
 
-    # Step 2: Automatic Fallback to Regular Reel (without trial_params) if Trial Reel limit (2207078) is hit
+    # Step 2: Automatic Fallback to Regular Reel if Trial Reel daily limit is reached
     regular_attempts = []
     if loc_id:
         regular_attempts.append((
@@ -914,14 +930,31 @@ def main():
         bg_music_path, music_style_name = generate_unique_bg_music(current_idx)
         create_video(bg_music_path=bg_music_path)
 
-        # 4. Upload Video & Cover Image to GitHub Release, then Post with Stepwise Fallbacks
+        # 4. Check TEST_MODE: If True, send preview video to Telegram & skip Instagram upload / state increment
+        if TEST_MODE:
+            preview_caption = (
+                f"🧪 TEST MODE PREVIEW (ప్రశ్న #{current_idx + 1}/{total_rows})\n"
+                f"🎨 డిజైన్: {meta.get('design_style', 'royal_heritage')}\n"
+                f"🖼️ ఇమేజ్ AI: {bg_provider}\n"
+                f"🎵 మ్యూజిక్: {music_style_name}\n\n"
+                f"{full_caption}"
+            )
+            send_telegram_video("final_reel.mp4", preview_caption)
+            send_telegram(
+                "ℹ️ TEST_MODE ON లో ఉంది కాబట్టి వీడియో Instagram కు అప్‌లోడ్ కాలేదు మరియు state.json మారలేదు. "
+                "మళ్ళీ Instagram లో పోస్ట్ చేయాలంటే GitHub Secrets లో TEST_MODE ని false గా మార్చండి."
+            )
+            print("TEST_MODE run completed successfully. Sent preview to Telegram.")
+            return
+
+        # 5. Production Mode: Upload Video & Cover Image to GitHub Release, then Post to Instagram
         video_url, cover_url, release_id, tag_name = upload_media_to_github_release()
         try:
             applied_mode = post_to_instagram(video_url, cover_url, full_caption)
         finally:
             delete_github_release(release_id, tag_name)
 
-        # 5. Update State
+        # 6. Update State
         new_idx = current_idx + 1
         with open(STATE_FILE, "w") as f:
             json.dump({"last_row": new_idx}, f, indent=2)
